@@ -958,7 +958,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
         onPointerMove={handleMeasurePointerMove}
         onPointerUp={handleMeasurePointerUp}
       >
-        <div ref={containerRef} className="w-full h-full" />
+        <div ref={containerRef} className="absolute inset-0" />
 
         {/* TradingView-style Measure (Ruler) Shaded Box, Arrows & Floating Readout Pill */}
         {projectedMeasure && (
