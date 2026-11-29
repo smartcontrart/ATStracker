@@ -214,31 +214,36 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
     profile?.nextEarningsDateEnd ?? null
   );
 
+  const filteredCompetitors = (profile?.competitors ?? []).filter(
+    (peer) =>
+      !profile || peer.symbol.toUpperCase() !== profile.symbol.toUpperCase()
+  );
+
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       {/* Compact Always-Visible Collapsible Summary Header */}
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-slate-50/80 transition-colors"
+        className="flex w-full flex-wrap items-center justify-between gap-2.5 px-4 py-3 text-left hover:bg-slate-50/80 transition-colors"
       >
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-            <Building2 className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Building2 className="h-4 w-4 text-sky-600 shrink-0" />
             Company Overview &amp; Peers
           </span>
 
           {loading ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400">
-              <Loader2 className="h-3 w-3 animate-spin" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading fundamentals...
             </span>
           ) : profile ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-slate-600">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-700">
               {profile.sector && (
                 <Badge
                   variant="outline"
-                  className="text-[10px] py-0 px-1.5 font-sans font-semibold text-slate-700 bg-slate-50"
+                  className="text-xs py-0.5 px-2 font-sans font-semibold text-slate-700 bg-slate-100 border-slate-200"
                 >
                   {profile.sector}
                   {profile.industry ? ` · ${profile.industry}` : ''}
@@ -249,14 +254,14 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                   <span className="hidden sm:inline text-slate-300">|</span>
                   <span>
                     Mkt Cap:{' '}
-                    <strong className="text-slate-900">
+                    <strong className="text-slate-950">
                       {formatCompactMoney(profile.marketCap, profile.currency)}
                     </strong>
                   </span>
                   <span className="text-slate-300">·</span>
                   <span>
                     Rev:{' '}
-                    <strong className="text-slate-900">
+                    <strong className="text-slate-950">
                       {formatCompactMoney(
                         profile.revenue,
                         profile.financialCurrency
@@ -266,7 +271,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                   <span className="text-slate-300">·</span>
                   <span>
                     P/E:{' '}
-                    <strong className="text-slate-900">
+                    <strong className="text-slate-950">
                       {formatPE(profile.trailingPE ?? profile.forwardPE)}
                     </strong>
                   </span>
@@ -274,7 +279,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                     <>
                       <span className="text-slate-300">·</span>
                       <span className="inline-flex items-center gap-1 text-indigo-700 font-semibold">
-                        <Calendar className="h-3 w-3" />
+                        <Calendar className="h-3.5 w-3.5" />
                         {earningsInfo.isPast ? 'Last Earnings:' : 'Earnings:'}{' '}
                         {earningsInfo.dateText}
                         {earningsInfo.countdownText
@@ -287,13 +292,13 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
               )}
             </div>
           ) : error ? (
-            <span className="text-[11px] text-slate-400">
+            <span className="text-xs text-slate-500">
               Fundamentals unavailable for this ticker
             </span>
           ) : null}
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 shrink-0">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 shrink-0">
           {expanded ? 'Hide' : 'Details'}
           {expanded ? (
             <ChevronUp className="h-4 w-4" />
@@ -305,56 +310,60 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
 
       {/* Expandable Full Company Profile, Key Financials & Direct Competitors */}
       {expanded && (
-        <div className="border-t border-slate-200 bg-slate-50/50 p-4 space-y-4">
+        <div className="border-t border-slate-200 bg-slate-50/50 p-4 sm:p-5 space-y-4">
           {loading ? (
-            <div className="flex items-center gap-2 py-4 text-xs text-slate-500 font-mono">
+            <div className="flex items-center gap-2 py-4 text-sm text-slate-600 font-mono">
               <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
               Fetching business description, valuation, revenue, P/E, earnings &amp;
               direct peers...
             </div>
           ) : error || !profile ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-slate-600">
               No fundamental profile data is available for{' '}
-              <span className="font-mono font-semibold">{symbol}</span> (this is
-              normal for ETFs, indices, or newly listed tickers).
+              <span className="font-mono font-semibold text-slate-900">
+                {symbol}
+              </span>{' '}
+              (this is normal for ETFs, indices, or newly listed tickers).
             </p>
           ) : (
             <>
               {/* 4 Key Valuation & Earnings KPI Cards */}
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 font-mono">
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <div className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 font-mono">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <div className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                     Valuation (Market Cap)
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  <div className="mt-1 text-lg font-bold text-slate-950">
                     {formatCompactMoney(profile.marketCap, profile.currency)}
                   </div>
                   {profile.enterpriseValue !== null && (
-                    <div className="text-[10px] text-slate-500">
+                    <div className="mt-1 text-xs text-slate-600">
                       EV:{' '}
-                      {formatCompactMoney(
-                        profile.enterpriseValue,
-                        profile.currency
-                      )}
+                      <span className="font-semibold text-slate-800">
+                        {formatCompactMoney(
+                          profile.enterpriseValue,
+                          profile.currency
+                        )}
+                      </span>
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <div className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <div className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                     Revenue (TTM)
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  <div className="mt-1 text-lg font-bold text-slate-950">
                     {formatCompactMoney(
                       profile.revenue,
                       profile.financialCurrency
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="mt-1 text-xs text-slate-600">
                     {profile.revenueGrowthPct !== null ? (
                       <span
                         className={cn(
-                          'font-semibold',
+                          'font-bold',
                           profile.revenueGrowthPct >= 0
                             ? 'text-emerald-700'
                             : 'text-rose-700'
@@ -372,19 +381,19 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <div className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <div className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                     P/E Ratio
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  <div className="mt-1 text-lg font-bold text-slate-950">
                     {formatPE(profile.trailingPE)}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">
+                    <span className="text-xs font-medium text-slate-500">
                       TTM
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="mt-1 text-xs text-slate-600">
                     Forward P/E:{' '}
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-bold text-slate-900">
                       {formatPE(profile.forwardPE)}
                     </span>
                     {profile.dividendYieldPct !== null &&
@@ -394,16 +403,16 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                  <div className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <div className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                     {earningsInfo.isPast
                       ? 'Last Earnings Release'
                       : 'Next Earnings Release'}
                   </div>
-                  <div className="mt-0.5 text-sm font-bold text-indigo-700">
+                  <div className="mt-1 text-base font-bold text-indigo-700 leading-snug">
                     {earningsInfo.dateText}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="mt-1 text-xs text-slate-600">
                     {earningsInfo.countdownText
                       ? earningsInfo.isPast
                         ? `Reported ${earningsInfo.countdownText} · Next TBD`
@@ -444,24 +453,24 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                     : null;
 
                 return (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 font-mono">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 font-mono">
                     {/* 1. Analyst Consensus & Target */}
-                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                           Analyst Consensus
                         </span>
                         <span
                           className={cn(
-                            'rounded border px-1.5 py-0 font-sans text-[10px] font-bold',
+                            'rounded border px-2 py-0.5 font-sans text-xs font-bold',
                             ratingInfo.badgeClass
                           )}
                         >
                           {ratingInfo.label}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-baseline gap-1.5">
-                        <span className="text-sm font-bold text-slate-900">
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="text-lg font-bold text-slate-950">
                           {profile.targetMeanPrice !== null
                             ? formatStockPrice(
                                 profile.targetMeanPrice,
@@ -472,7 +481,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                         {targetUpsidePct !== null && (
                           <span
                             className={cn(
-                              'text-[11px] font-bold',
+                              'text-sm font-bold',
                               targetUpsidePct >= 0
                                 ? 'text-emerald-700'
                                 : 'text-rose-700'
@@ -483,7 +492,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="mt-1 text-xs text-slate-600">
                         {profile.analystCount !== null
                           ? `Mean target · ${profile.analystCount} analysts`
                           : 'No analyst coverage'}
@@ -491,41 +500,41 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                     </div>
 
                     {/* 2. 52-Week Range Bar */}
-                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                           52-Week Range
                         </span>
                         {fromHigh52Pct !== null && (
-                          <span className="text-[10px] font-semibold text-slate-500">
+                          <span className="text-xs font-semibold text-slate-700">
                             {fromHigh52Pct.toFixed(1)}% vs High
                           </span>
                         )}
                       </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="text-[10px] font-semibold text-rose-700 shrink-0">
+                      <div className="mt-2.5 flex items-center gap-2.5">
+                        <span className="text-xs font-bold text-rose-700 shrink-0">
                           {formatStockPrice(low52, profile.currency)}
                         </span>
-                        <div className="relative h-2 flex-1 rounded-full bg-slate-200 overflow-visible">
+                        <div className="relative h-2.5 flex-1 rounded-full bg-slate-200 overflow-visible">
                           {range52Pct !== null && (
                             <>
                               <div
-                                className="h-full rounded-full bg-sky-500/75"
+                                className="h-full rounded-full bg-sky-500/80"
                                 style={{ width: `${range52Pct}%` }}
                               />
                               <div
-                                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full border-2 border-white bg-slate-900 shadow"
+                                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-white bg-slate-900 shadow"
                                 style={{ left: `${range52Pct}%` }}
                                 title={`Current position: ${range52Pct.toFixed(0)}% of 52W range`}
                               />
                             </>
                           )}
                         </div>
-                        <span className="text-[10px] font-semibold text-emerald-700 shrink-0">
+                        <span className="text-xs font-bold text-emerald-700 shrink-0">
                           {formatStockPrice(high52, profile.currency)}
                         </span>
                       </div>
-                      <div className="mt-1 text-[10px] text-slate-500">
+                      <div className="mt-1.5 text-xs text-slate-600">
                         {range52Pct !== null
                           ? `At ${range52Pct.toFixed(0)}% of yearly range`
                           : '52W range unavailable'}
@@ -533,15 +542,15 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                     </div>
 
                     {/* 3. Balance Sheet & Free Cash Flow */}
-                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                           Balance Sheet &amp; FCF
                         </span>
                         {profile.debtToEquityPct !== null && (
                           <span
                             className={cn(
-                              'text-[10px] font-bold',
+                              'text-xs font-bold',
                               profile.debtToEquityPct > 150
                                 ? 'text-rose-700'
                                 : profile.debtToEquityPct > 80
@@ -553,7 +562,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-xs font-bold text-slate-900">
+                      <div className="mt-1 text-sm font-bold text-slate-950 leading-snug">
                         Cash{' '}
                         <span className="text-emerald-700">
                           {formatCompactMoney(
@@ -569,13 +578,13 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-slate-500">
+                      <div className="mt-1 text-xs text-slate-600">
                         FCF:{' '}
                         <span
                           className={cn(
                             'font-bold',
                             profile.freeCashflow === null
-                              ? 'text-slate-500'
+                              ? 'text-slate-600'
                               : profile.freeCashflow >= 0
                               ? 'text-emerald-700'
                               : 'text-rose-700'
@@ -590,28 +599,28 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                     </div>
 
                     {/* 4. Liquidity (Avg Vol), Beta & Short Float */}
-                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans font-semibold uppercase tracking-wide text-slate-600">
                           Liquidity · Beta · Short
                         </span>
                         {profile.beta !== null && (
                           <span
                             className={cn(
-                              'text-[10px] font-bold',
+                              'text-xs font-bold',
                               profile.beta >= 1.5
                                 ? 'text-amber-700'
-                                : 'text-slate-700'
+                                : 'text-slate-800'
                             )}
                           >
                             β {profile.beta.toFixed(2)}
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-xs font-bold text-slate-900">
+                      <div className="mt-1 text-sm font-bold text-slate-950 leading-snug">
                         Vol {formatCompactShares(profile.avgDailyVolume)}/d{' '}
                         {profile.avgDailyTurnover !== null && (
-                          <span className="text-[10px] font-semibold text-slate-500">
+                          <span className="text-xs font-semibold text-slate-600">
                             (
                             {formatCompactMoney(
                               profile.avgDailyTurnover,
@@ -621,7 +630,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-slate-500">
+                      <div className="mt-1 text-xs text-slate-600">
                         Short Float:{' '}
                         <span
                           className={cn(
@@ -629,7 +638,7 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                             profile.shortPercentOfFloatPct !== null &&
                               profile.shortPercentOfFloatPct >= 10
                               ? 'text-amber-700'
-                              : 'text-slate-800'
+                              : 'text-slate-900'
                           )}
                         >
                           {profile.shortPercentOfFloatPct !== null
@@ -648,21 +657,21 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
               {/* 2-Column Details: Business Description (Left) + Direct Competitors Table (Right) */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 {/* Business Description & Sector Metadata */}
-                <div className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+                <div className="lg:col-span-7 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800">
                       Business Description
                     </h3>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
                       {profile.country && (
                         <span className="inline-flex items-center gap-1">
-                          <Globe className="h-3 w-3 text-slate-400" />
+                          <Globe className="h-3.5 w-3.5 text-slate-400" />
                           {profile.country}
                         </span>
                       )}
                       {profile.employees !== null && (
                         <span className="inline-flex items-center gap-1 font-mono">
-                          <Users className="h-3 w-3 text-slate-400" />
+                          <Users className="h-3.5 w-3.5 text-slate-400" />
                           {profile.employees.toLocaleString('en-US')}
                         </span>
                       )}
@@ -671,55 +680,49 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                           href={profile.website}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-0.5 text-sky-700 hover:underline font-medium"
+                          className="inline-flex items-center gap-1 text-sky-700 hover:underline font-semibold"
                         >
                           Website
-                          <ExternalLink className="h-2.5 w-2.5" />
+                          <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-700 leading-relaxed">
+                  <p className="text-sm text-slate-800 leading-6">
                     {profile.description ||
                       'No business summary is published for this security.'}
                   </p>
                 </div>
 
                 {/* Direct Competitors Valuation & P/E Comparison */}
-                <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <div className="lg:col-span-5 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800">
                       Direct Competitors
                     </h3>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-xs text-slate-500">
                       Click any peer to open charts
                     </span>
                   </div>
 
-                  {profile.competitors.length === 0 ? (
-                    <p className="py-3 text-xs text-slate-400">
+                  {filteredCompetitors.length === 0 ? (
+                    <p className="py-3 text-sm text-slate-500">
                       No direct peer comparison data available for {symbol}.
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs font-mono">
+                      <table className="w-full text-sm font-mono">
                         <thead>
-                          <tr className="border-b border-slate-200 text-left text-[10px] font-sans uppercase tracking-wider text-slate-400">
-                            <th className="pb-1.5 pr-2">Competitor</th>
-                            <th className="pb-1.5 px-2 text-right">Mkt Cap</th>
-                            <th className="pb-1.5 px-2 text-right">P/E</th>
-                            <th className="pb-1.5 pl-2 text-right">1D</th>
+                          <tr className="border-b border-slate-200 text-left text-xs font-sans font-semibold uppercase tracking-wide text-slate-500">
+                            <th className="pb-2 pr-2">Competitor</th>
+                            <th className="pb-2 px-2 text-right">Mkt Cap</th>
+                            <th className="pb-2 px-2 text-right">P/E</th>
+                            <th className="pb-2 pl-2 text-right">1D</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {profile.competitors
-                            .filter(
-                              (peer) =>
-                                peer.symbol.toUpperCase() !==
-                                profile.symbol.toUpperCase()
-                            )
-                            .map((peer) => {
+                          {filteredCompetitors.map((peer) => {
                             const peVal = peer.trailingPE ?? peer.forwardPE;
                             return (
                               <tr
@@ -727,27 +730,27 @@ export const CompanyOverviewSection: React.FC<CompanyOverviewSectionProps> = ({
                                 onClick={() => onSelectCompetitor(peer.symbol)}
                                 className="cursor-pointer hover:bg-slate-50 transition-colors group"
                               >
-                                <td className="py-1.5 pr-2">
-                                  <div className="flex items-center gap-1 font-bold text-slate-900 group-hover:text-emerald-700">
+                                <td className="py-2.5 pr-2">
+                                  <div className="flex items-center gap-1 font-bold text-slate-950 group-hover:text-emerald-700">
                                     <span>{peer.symbol}</span>
-                                    <ArrowUpRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity text-emerald-600" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-emerald-600" />
                                   </div>
-                                  <div className="font-sans text-[10px] text-slate-500 truncate max-w-[140px]">
+                                  <div className="font-sans text-xs text-slate-600 truncate max-w-[190px]">
                                     {peer.name}
                                   </div>
                                 </td>
-                                <td className="py-1.5 px-2 text-right text-slate-800 font-semibold">
+                                <td className="py-2.5 px-2 text-right text-slate-900 font-semibold whitespace-nowrap">
                                   {formatCompactMoney(
                                     peer.marketCap,
                                     peer.currency
                                   )}
                                 </td>
-                                <td className="py-1.5 px-2 text-right text-slate-800 font-semibold">
+                                <td className="py-2.5 px-2 text-right text-slate-900 font-semibold whitespace-nowrap">
                                   {formatPE(peVal)}
                                 </td>
                                 <td
                                   className={cn(
-                                    'py-1.5 pl-2 text-right font-semibold',
+                                    'py-2.5 pl-2 text-right font-bold whitespace-nowrap',
                                     peer.changePct === null
                                       ? 'text-slate-400'
                                       : peer.changePct >= 0
