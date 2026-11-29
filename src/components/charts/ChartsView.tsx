@@ -7,6 +7,7 @@ import {
   Eye,
   Layers,
   RefreshCw,
+  Ruler,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -122,6 +123,17 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [quickSymbol, setQuickSymbol] = useState('');
   const [focusedTf, setFocusedTf] = useState<Timeframe | null>(null);
+  const [measureMode, setMeasureMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMeasureMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const syncBus = useMemo(() => new CrosshairSyncBus(), []);
 
@@ -675,6 +687,21 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               <Crosshair className="h-3 w-3" />
               Sync Crosshair
             </button>
+
+            <button
+              type="button"
+              onClick={() => setMeasureMode((prev) => !prev)}
+              title="TradingView Measure tool: Click-Move-Click or Drag on any chart (or hold Shift+Click anytime · Esc to clear)"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors',
+                measureMode
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              )}
+            >
+              <Ruler className="h-3 w-3" />
+              Measure {measureMode ? 'ON' : '(Shift)'}
+            </button>
           </div>
         </div>
 
@@ -774,6 +801,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                       livePrice={payload.livePrice}
                       preferences={uiPreferences}
                       syncBus={syncBus}
+                      measureMode={measureMode}
                       isHighlightedWallTimeframe={wallHighlight !== null}
                       wallHighlightType={wallHighlight}
                       matchedBaselineLabels={(

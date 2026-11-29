@@ -33,12 +33,43 @@ export interface ATSChartProps {
   livePrice: number;
   preferences: ATSUIPreferences;
   syncBus?: CrosshairSyncBus;
+  measureMode?: boolean;
   isHighlightedWallTimeframe?: boolean;
   wallHighlightType?: 'SUPPORT' | 'RESISTANCE' | null;
   /** Screener-matched Jack/Oggy labels for this timeframe — always plotted if unbroken */
   matchedBaselineLabels?: string[];
   onExpand?: () => void;
   isExpanded?: boolean;
+}
+
+interface MeasureAnchorPoint {
+  price: number;
+  logicalIdx: number;
+  date: string | null;
+  rawX: number;
+  rawY: number;
+}
+
+interface MeasureState {
+  start: MeasureAnchorPoint;
+  end: MeasureAnchorPoint;
+  locked: boolean;
+}
+
+function formatMeasureDuration(
+  dateA: string | null,
+  dateB: string | null
+): string {
+  if (!dateA || !dateB) return '';
+  const msA = Date.parse(dateA);
+  const msB = Date.parse(dateB);
+  if (!Number.isFinite(msA) || !Number.isFinite(msB)) return '';
+  const days = Math.round(Math.abs(msB - msA) / 86_400_000);
+  if (days >= 365) {
+    const yrs = (days / 365.25).toFixed(1);
+    return `${days}d (${yrs}y)`;
+  }
+  return `${days}d`;
 }
 
 const JACK_SHORT_NAMES: Record<string, string> = {
@@ -59,6 +90,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
   livePrice,
   preferences,
   syncBus,
+  measureMode = false,
   isHighlightedWallTimeframe = false,
   wallHighlightType = null,
   matchedBaselineLabels,
@@ -76,6 +108,10 @@ export const ATSChart: React.FC<ATSChartProps> = ({
   const sarPrimitiveRef = useRef<ParabolicSARDotsPrimitive | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const isProgrammaticSyncRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [measure, setMeasure] = useState<MeasureState | null>(null);
+  const [, setMeasureRenderTick] = useState(0);
 
   const latestBar =
     data.bars.length > 0 ? data.bars[data.bars.length - 1] : null;
@@ -83,7 +119,49 @@ export const ATSChart: React.FC<ATSChartProps> = ({
 
   useEffect(() => {
     setHudBar(data.bars.length > 0 ? data.bars[data.bars.length - 1] : null);
+    setMeasure(null);
   }, [data.bars]);
+
+  // Disable chart pan-drag while Measure mode is active
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (chart) {
+      chart.applyOptions({
+        handleScroll: {
+          mouseWheel: true,
+          pressedMouseMove: !measureMode,
+          horzTouchDrag: !measureMode,
+          vertTouchDrag: !measureMode,
+        },
+      });
+    }
+    if (!measureMode) {
+      setMeasure((prev) => (prev?.locked ? prev : null));
+    }
+  }, [measureMode]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMeasure(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Re-project locked measurement box whenever user zooms or pans the chart
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const onRangeChange = () => {
+      setMeasureRenderTick((t) => (t + 1) % 10000);
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRangeChange);
+    return () => {
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRangeChange);
+    };
+  }, [category]);
 
   // 1. Initialize Light-Theme Chart with Black OHLC Bars, Yellow BB Cloud, M7/M20 & SAR Wilder AT.S
   useEffect(() => {
@@ -583,6 +661,137 @@ export const ATSChart: React.FC<ATSChartProps> = ({
     (l) => l.family === 'Oggy'
   ).length;
 
+  const resolvePointFromPointer = (
+    clientX: number,
+    clientY: number
+  ): MeasureAnchorPoint | null => {
+    const container = containerRef.current;
+    const chart = chartRef.current;
+    const barSeries = barSeriesRef.current;
+    if (!container || !chart || !barSeries || data.bars.length === 0) return null;
+
+    const rect = container.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+
+    const rawPrice = barSeries.coordinateToPrice(y);
+    if (rawPrice === null || !Number.isFinite(Number(rawPrice))) return null;
+
+    const rawLogical = chart.timeScale().coordinateToLogical(x);
+    const logicalIdx =
+      rawLogical !== null && Number.isFinite(rawLogical)
+        ? Math.round(rawLogical)
+        : data.bars.length - 1;
+    const clampedIdx = Math.max(0, Math.min(data.bars.length - 1, logicalIdx));
+    const bar = data.bars[clampedIdx];
+
+    return {
+      price: Number(rawPrice),
+      logicalIdx,
+      date: bar ? bar.periodEnd || bar.time : null,
+      rawX: x,
+      rawY: y,
+    };
+  };
+
+  const handleMeasurePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const wantsMeasure =
+      measureMode || e.shiftKey || (measure !== null && !measure.locked);
+    if (!wantsMeasure) {
+      if (measure?.locked) {
+        setMeasure(null);
+      }
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const pt = resolvePointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    pointerDownPosRef.current = { x: pt.rawX, y: pt.rawY };
+
+    if (measure && !measure.locked) {
+      setMeasure({ start: measure.start, end: pt, locked: true });
+    } else {
+      setMeasure({ start: pt, end: pt, locked: false });
+    }
+  };
+
+  const handleMeasurePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!measure || measure.locked) return;
+    const pt = resolvePointFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+    setMeasure((prev) => (prev && !prev.locked ? { ...prev, end: pt } : prev));
+  };
+
+  const handleMeasurePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!measure || measure.locked || !pointerDownPosRef.current) return;
+    const pt = resolvePointFromPointer(e.clientX, e.clientY);
+    const down = pointerDownPosRef.current;
+    pointerDownPosRef.current = null;
+    if (!pt) return;
+
+    const dist = Math.hypot(pt.rawX - down.x, pt.rawY - down.y);
+    if (dist > 10) {
+      setMeasure({ start: measure.start, end: pt, locked: true });
+    }
+  };
+
+  const projectedMeasure = (() => {
+    if (!measure) return null;
+    const chart = chartRef.current;
+    const barSeries = barSeriesRef.current;
+    const container = containerRef.current;
+    if (!chart || !barSeries || !container) return null;
+
+    const x1Raw = chart
+      .timeScale()
+      .logicalToCoordinate(measure.start.logicalIdx as unknown as never);
+    const x2Raw = chart
+      .timeScale()
+      .logicalToCoordinate(measure.end.logicalIdx as unknown as never);
+    const y1Raw = barSeries.priceToCoordinate(measure.start.price);
+    const y2Raw = barSeries.priceToCoordinate(measure.end.price);
+
+    const x1 = x1Raw !== null ? Number(x1Raw) : measure.start.rawX;
+    const x2 = x2Raw !== null ? Number(x2Raw) : measure.end.rawX;
+    const y1 = y1Raw !== null ? Number(y1Raw) : measure.start.rawY;
+    const y2 = y2Raw !== null ? Number(y2Raw) : measure.end.rawY;
+
+    const deltaPrice = measure.end.price - measure.start.price;
+    const deltaPct =
+      measure.start.price !== 0
+        ? (deltaPrice / Math.abs(measure.start.price)) * 100
+        : 0;
+    const barsCount = Math.abs(measure.end.logicalIdx - measure.start.logicalIdx);
+    const duration = formatMeasureDuration(measure.start.date, measure.end.date);
+    const isUp = deltaPrice >= 0;
+
+    return {
+      x1,
+      y1,
+      x2,
+      y2,
+      left: Math.min(x1, x2),
+      top: Math.min(y1, y2),
+      width: Math.abs(x2 - x1),
+      height: Math.abs(y2 - y1),
+      deltaPrice,
+      deltaPct,
+      barsCount,
+      duration,
+      isUp,
+      startPrice: measure.start.price,
+      endPrice: measure.end.price,
+      containerWidth: container.clientWidth,
+      containerHeight: container.clientHeight,
+      locked: measure.locked,
+    };
+  })();
+
   return (
     <div
       className={cn(
@@ -732,14 +941,176 @@ export const ATSChart: React.FC<ATSChartProps> = ({
         </div>
       </div>
 
-      {/* TradingView Lightweight Chart Canvas */}
+      {/* TradingView Lightweight Chart Canvas + Measure Ruler Overlay */}
       <div
-        ref={containerRef}
         className={cn(
-          'w-full flex-1 bg-white',
-          isExpanded ? 'min-h-[540px]' : 'min-h-[265px]'
+          'relative w-full flex-1 bg-white select-none',
+          isExpanded ? 'min-h-[540px]' : 'min-h-[265px]',
+          measureMode && 'cursor-crosshair'
         )}
-      />
+        onPointerDownCapture={(e) => {
+          if (measureMode || e.shiftKey || (measure !== null && !measure.locked)) {
+            handleMeasurePointerDown(e);
+          } else if (measure?.locked) {
+            setMeasure(null);
+          }
+        }}
+        onPointerMove={handleMeasurePointerMove}
+        onPointerUp={handleMeasurePointerUp}
+      >
+        <div ref={containerRef} className="w-full h-full" />
+
+        {/* TradingView-style Measure (Ruler) Shaded Box, Arrows & Floating Readout Pill */}
+        {projectedMeasure && (
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            <svg className="w-full h-full">
+              <rect
+                x={projectedMeasure.left}
+                y={projectedMeasure.top}
+                width={Math.max(1, projectedMeasure.width)}
+                height={Math.max(1, projectedMeasure.height)}
+                fill={
+                  projectedMeasure.isUp
+                    ? 'rgba(37, 99, 235, 0.16)'
+                    : 'rgba(220, 38, 38, 0.16)'
+                }
+                stroke={projectedMeasure.isUp ? '#2563eb' : '#dc2626'}
+                strokeWidth={1}
+                strokeOpacity={0.75}
+              />
+
+              {projectedMeasure.height > 6 && (
+                <g
+                  stroke={projectedMeasure.isUp ? '#2563eb' : '#dc2626'}
+                  strokeWidth={1.25}
+                >
+                  <line
+                    x1={(projectedMeasure.x1 + projectedMeasure.x2) / 2}
+                    y1={projectedMeasure.y1}
+                    x2={(projectedMeasure.x1 + projectedMeasure.x2) / 2}
+                    y2={projectedMeasure.y2}
+                  />
+                  {projectedMeasure.y2 < projectedMeasure.y1 ? (
+                    <polyline
+                      fill="none"
+                      points={`${(projectedMeasure.x1 + projectedMeasure.x2) / 2 - 4},${projectedMeasure.y2 + 5} ${(projectedMeasure.x1 + projectedMeasure.x2) / 2},${projectedMeasure.y2} ${(projectedMeasure.x1 + projectedMeasure.x2) / 2 + 4},${projectedMeasure.y2 + 5}`}
+                    />
+                  ) : (
+                    <polyline
+                      fill="none"
+                      points={`${(projectedMeasure.x1 + projectedMeasure.x2) / 2 - 4},${projectedMeasure.y2 - 5} ${(projectedMeasure.x1 + projectedMeasure.x2) / 2},${projectedMeasure.y2} ${(projectedMeasure.x1 + projectedMeasure.x2) / 2 + 4},${projectedMeasure.y2 - 5}`}
+                    />
+                  )}
+                </g>
+              )}
+
+              {projectedMeasure.width > 6 && (
+                <g
+                  stroke={projectedMeasure.isUp ? '#2563eb' : '#dc2626'}
+                  strokeWidth={1.25}
+                >
+                  <line
+                    x1={projectedMeasure.x1}
+                    y1={(projectedMeasure.y1 + projectedMeasure.y2) / 2}
+                    x2={projectedMeasure.x2}
+                    y2={(projectedMeasure.y1 + projectedMeasure.y2) / 2}
+                  />
+                  {projectedMeasure.x2 >= projectedMeasure.x1 ? (
+                    <polyline
+                      fill="none"
+                      points={`${projectedMeasure.x2 - 5},${(projectedMeasure.y1 + projectedMeasure.y2) / 2 - 4} ${projectedMeasure.x2},${(projectedMeasure.y1 + projectedMeasure.y2) / 2} ${projectedMeasure.x2 - 5},${(projectedMeasure.y1 + projectedMeasure.y2) / 2 + 4}`}
+                    />
+                  ) : (
+                    <polyline
+                      fill="none"
+                      points={`${projectedMeasure.x2 + 5},${(projectedMeasure.y1 + projectedMeasure.y2) / 2 - 4} ${projectedMeasure.x2},${(projectedMeasure.y1 + projectedMeasure.y2) / 2} ${projectedMeasure.x2 + 5},${(projectedMeasure.y1 + projectedMeasure.y2) / 2 + 4}`}
+                    />
+                  )}
+                </g>
+              )}
+
+              <circle
+                cx={projectedMeasure.x1}
+                cy={projectedMeasure.y1}
+                r={3}
+                fill="#ffffff"
+                stroke={projectedMeasure.isUp ? '#2563eb' : '#dc2626'}
+                strokeWidth={1.5}
+              />
+              <circle
+                cx={projectedMeasure.x2}
+                cy={projectedMeasure.y2}
+                r={3}
+                fill={projectedMeasure.isUp ? '#2563eb' : '#dc2626'}
+                stroke="#ffffff"
+                strokeWidth={1.2}
+              />
+            </svg>
+
+            <div
+              style={{
+                left: Math.max(
+                  8,
+                  Math.min(
+                    Math.max(8, projectedMeasure.containerWidth - 175),
+                    (projectedMeasure.x1 + projectedMeasure.x2) / 2 - 80
+                  )
+                ),
+                top:
+                  projectedMeasure.top > 56
+                    ? projectedMeasure.top - 52
+                    : Math.min(
+                        Math.max(8, projectedMeasure.containerHeight - 54),
+                        projectedMeasure.top + projectedMeasure.height + 6
+                      ),
+              }}
+              className={cn(
+                'absolute rounded-md px-2.5 py-1.5 text-center font-mono text-[11px] leading-tight text-white shadow-md whitespace-nowrap',
+                projectedMeasure.isUp ? 'bg-blue-600/95' : 'bg-rose-600/95'
+              )}
+            >
+              <div className="font-bold">
+                {projectedMeasure.deltaPrice >= 0 ? '+' : '-'}
+                {Math.abs(projectedMeasure.deltaPrice).toLocaleString('en-US', {
+                  minimumFractionDigits:
+                    category === 'forex'
+                      ? projectedMeasure.startPrice >= 50
+                        ? 3
+                        : 5
+                      : projectedMeasure.startPrice < 1
+                      ? 5
+                      : projectedMeasure.startPrice < 10
+                      ? 4
+                      : 2,
+                  maximumFractionDigits:
+                    category === 'forex'
+                      ? projectedMeasure.startPrice >= 50
+                        ? 3
+                        : 5
+                      : projectedMeasure.startPrice < 1
+                      ? 5
+                      : projectedMeasure.startPrice < 10
+                      ? 4
+                      : 2,
+                })}{' '}
+                ({projectedMeasure.deltaPct >= 0 ? '+' : ''}
+                {projectedMeasure.deltaPct.toFixed(2)}%)
+              </div>
+              <div className="text-[10px] opacity-90">
+                {projectedMeasure.barsCount}{' '}
+                {projectedMeasure.barsCount === 1 ? 'bar' : 'bars'}
+                {projectedMeasure.duration
+                  ? `, ${projectedMeasure.duration}`
+                  : ''}
+              </div>
+              <div className="text-[9px] opacity-80">
+                {formatPrice(projectedMeasure.startPrice, category)} →{' '}
+                {formatPrice(projectedMeasure.endPrice, category)}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
