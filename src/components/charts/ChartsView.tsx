@@ -12,6 +12,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { ATSChart } from '@/components/charts/ATSChart';
+import { CompanyOverviewSection } from '@/components/charts/CompanyOverviewSection';
 import { CrosshairSyncBus } from '@/components/charts/crosshairSyncBus';
 import { triggerGlobalAssetLookup } from '@/components/search/GlobalAssetLookup';
 import { Badge } from '@/components/ui/badge';
@@ -766,6 +767,14 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
             <p className="text-xs text-rose-700">{error}</p>
           </div>
         </div>
+      )}
+
+      {/* Expandable Company Fundamentals & Direct Competitors Panel (Stocks Only) */}
+      {selectedAsset.category === 'stocks' && (
+        <CompanyOverviewSection
+          symbol={payload?.symbol || selectedAsset.symbol}
+          onSelectCompetitor={(peerSym) => onChangeTicker(peerSym, 'stocks')}
+        />
       )}
 
       {/* 6-Pane Simultaneous Multi-Timeframe Chart Grid: Top (D, W, M) / Bottom Inverted (12M, 6M, 3M) */}
