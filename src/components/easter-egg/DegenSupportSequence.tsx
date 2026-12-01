@@ -43,19 +43,28 @@ A Reformed SmartBerg Trader
 
 export function buildMcDonaldsMailtoUrl(): string {
   const subject = encodeURIComponent(MCDONALDS_SUBJECT);
-  const body = encodeURIComponent(MCDONALDS_BODY.replace(/\n/g, '\r\n'));
+  const body = encodeURIComponent(MCDONALDS_BODY);
   return `mailto:${MCDONALDS_RECIPIENT}?subject=${subject}&body=${body}`;
+}
+
+export function buildMcDonaldsGmailUrl(): string {
+  const params = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: MCDONALDS_RECIPIENT,
+    su: MCDONALDS_SUBJECT,
+    body: MCDONALDS_BODY,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
 export function openMcDonaldsDraftEmail(): void {
   if (typeof window === 'undefined') return;
-  const href = buildMcDonaldsMailtoUrl();
-  const a = document.createElement('a');
-  a.href = href;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  try {
+    window.location.href = buildMcDonaldsMailtoUrl();
+  } catch {
+    // Browser blocked automatic external protocol launch without user gesture
+  }
 }
 
 const LOADING_DURATION_MS = 4000;
@@ -74,9 +83,13 @@ export const DegenSupportSequence: React.FC<DegenSupportSequenceProps> = ({
 }) => {
   const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [mailtoClicked, setMailtoClicked] = useState(false);
 
   // Smoothly animate 0 -> 100% over 4 seconds during the 'loading' phase
   useEffect(() => {
+    if (phase !== 'crashed') {
+      setMailtoClicked(false);
+    }
     if (phase !== 'loading') {
       setProgress(0);
       return;
@@ -101,6 +114,7 @@ export const DegenSupportSequence: React.FC<DegenSupportSequenceProps> = ({
   if (phase === 'idle' || typeof document === 'undefined') return null;
 
   const mailtoHref = buildMcDonaldsMailtoUrl();
+  const gmailHref = buildMcDonaldsGmailUrl();
 
   const handleCopyLetter = async () => {
     try {
@@ -242,19 +256,42 @@ export const DegenSupportSequence: React.FC<DegenSupportSequenceProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                <a
-                  href={mailtoHref}
-                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 px-4 py-2 font-mono text-xs font-black uppercase tracking-wide text-black shadow-[0_0_20px_rgba(245,158,11,0.4)] transition-transform hover:scale-[1.02] hover:brightness-105"
-                >
-                  <Mail className="h-4 w-4" />
-                  🍟 Open McDonald&apos;s Email Draft
-                </a>
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={mailtoHref}
+                      onClick={() => setMailtoClicked(true)}
+                      className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 px-3.5 py-2 font-mono text-xs font-black uppercase tracking-wide text-black shadow-[0_0_20px_rgba(245,158,11,0.4)] transition-transform hover:scale-[1.02] hover:brightness-105"
+                    >
+                      <Mail className="h-4 w-4" />
+                      🍟 Open Mail App
+                    </a>
 
-                <Button variant="outline" size="sm" onClick={onReset}>
-                  <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
-                  Restore Gravity &amp; Terminal (Esc)
-                </Button>
+                    <a
+                      href={gmailHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-500/15 px-3 py-2 font-mono text-xs font-bold text-amber-300 transition-colors hover:bg-amber-500/25 hover:text-amber-200"
+                    >
+                      Open in Gmail ↗
+                    </a>
+                  </div>
+
+                  <Button variant="outline" size="sm" onClick={onReset}>
+                    <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                    Restore Gravity &amp; Terminal (Esc)
+                  </Button>
+                </div>
+
+                {mailtoClicked && (
+                  <p className="font-mono text-[11px] text-zinc-400">
+                    Nothing opened? Your browser/Mac likely has no default{' '}
+                    <code className="text-amber-300">mailto:</code> app set —
+                    use <strong className="text-amber-300">Open in Gmail ↗</strong>{' '}
+                    or <strong className="text-zinc-200">Copy Draft</strong>.
+                  </p>
+                )}
               </div>
             </div>
           </div>
