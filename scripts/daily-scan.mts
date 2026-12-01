@@ -27,6 +27,7 @@ import {
   isAnyStepState,
 } from '../src/lib/atsScreener.ts';
 import { buildMTFAssetPayload } from '../src/lib/marketDataFetcher.ts';
+import { encodeCompactSnapshot } from '../src/lib/snapshotCodec.ts';
 import type { AssetCategory, ScreenerResult } from '../src/types/ats.ts';
 
 interface SnapshotPayload {
@@ -618,7 +619,7 @@ async function main() {
     });
     fs.writeFileSync(
       path.join(outDir, 'stocks.json'),
-      JSON.stringify(stocksSnap)
+      JSON.stringify(encodeCompactSnapshot(stocksSnap))
     );
     (meta.categories as Record<string, unknown>).stocks = {
       scannedAt: stocksSnap.scannedAt,
@@ -646,7 +647,7 @@ async function main() {
     });
     fs.writeFileSync(
       path.join(outDir, 'crypto.json'),
-      JSON.stringify(cryptoSnap)
+      JSON.stringify(encodeCompactSnapshot(cryptoSnap))
     );
     (meta.categories as Record<string, unknown>).crypto = {
       scannedAt: cryptoSnap.scannedAt,
@@ -668,7 +669,7 @@ async function main() {
     });
     fs.writeFileSync(
       path.join(outDir, 'forex.json'),
-      JSON.stringify(forexSnap)
+      JSON.stringify(encodeCompactSnapshot(forexSnap))
     );
     (meta.categories as Record<string, unknown>).forex = {
       scannedAt: forexSnap.scannedAt,

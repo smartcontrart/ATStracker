@@ -200,16 +200,10 @@ export const DegenSupportSequence: React.FC<DegenSupportSequenceProps> = ({
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="font-mono text-xs sm:text-sm leading-relaxed text-zinc-200">
-                <strong className="text-rose-400">
-                  Degens Anonymous Emergency Protocol Activated:
-                </strong>{' '}
-                Inverting the screen broke gravity and every support level fell
-                to the floor. Your portfolio is beyond technical repair — we
-                have prepared a motivation letter for{' '}
-                <strong className="text-amber-400">McDonald&apos;s</strong> and
-                triggered your computer&apos;s email client so you can send it
-                right away.
+              <p className="font-mono text-sm leading-relaxed text-zinc-200">
+                Here... We prepared you a{' '}
+                <strong className="text-amber-400">McDonald&apos;s</strong>{' '}
+                application. Come back soon!
               </p>
 
               {/* Draft Cover Letter Preview */}

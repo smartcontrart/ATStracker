@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  encodeCompactSnapshot,
+  isCompactSnapshotPayload,
+} from '@/lib/snapshotCodec';
 import type { AssetCategory } from '@/types/ats';
 
 export const dynamic = 'force-dynamic';
@@ -95,7 +99,8 @@ async function fetchSnapshotText(params: {
   const fetchViaRawUrl = async (): Promise<
     { ok: true; text: string } | { ok: false; reason: string }
   > => {
-    const rawUrl = `https://raw.githubusercontent.com/${repo}/${branch}/${fileName}`;
+    const cacheBust = forceFresh ? `?cb=${Date.now()}` : '';
+    const rawUrl = `https://raw.githubusercontent.com/${repo}/${branch}/${fileName}${cacheBust}`;
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': 'ATS-Screener-Snapshot-Client',
@@ -176,19 +181,33 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const json = JSON.parse(fetched.text);
+    const rawJson = JSON.parse(fetched.text);
+    // Always emit compact wire format (~1.0 MB for 2,600+ stocks) so Vercel's 4.5 MB
+    // serverless payload limit is never exceeded even when reading legacy 9 MB snapshots.
+    const wirePayload = isCompactSnapshotPayload(rawJson)
+      ? rawJson
+      : encodeCompactSnapshot({
+          category: rawJson.category || category,
+          scannedAt: rawJson.scannedAt || new Date().toISOString(),
+          totalAttempted: rawJson.totalAttempted,
+          totalScanned: rawJson.totalScanned,
+          activeSetupCount: rawJson.activeSetupCount,
+          failedCount: rawJson.failedCount,
+          universes: rawJson.universes || {},
+          results: Array.isArray(rawJson.results) ? rawJson.results : [],
+        });
 
     return NextResponse.json(
       {
         available: true,
-        ...json,
+        ...wirePayload,
       },
       {
         status: 200,
         headers: {
           'Cache-Control': forceFresh
             ? 'no-store'
-            : 'public, s-maxage=300, stale-while-revalidate=600',
+            : 'public, s-maxage=60, stale-while-revalidate=120',
         },
       }
     );

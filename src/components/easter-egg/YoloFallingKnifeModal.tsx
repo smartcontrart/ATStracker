@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
 import { cn, formatPrice } from '@/lib/utils';
 import { useATSStore } from '@/store/useATSStore';
 import { ALL_TIMEFRAMES, type AssetCategory, type ScreenerResult } from '@/types/ats';
@@ -189,14 +190,17 @@ export const YoloFallingKnifeButton: React.FC<YoloFallingKnifeButtonProps> = ({
       const res = await fetch('/api/snapshot?category=stocks');
       if (res.ok) {
         const json = await res.json();
-        if (json?.available && Array.isArray(json.results) && json.results.length > 0) {
-          loadSnapshot('stocks', {
-            scannedAt: json.scannedAt || new Date().toISOString(),
-            universes: json.universes || {},
-            results: json.results as ScreenerResult[],
-          });
-          pickKnifeFromRows(json.results as ScreenerResult[]);
-          return;
+        if (json?.available) {
+          const decoded = decodeCompactSnapshot(json);
+          if (decoded.results.length > 0) {
+            loadSnapshot('stocks', {
+              scannedAt: decoded.scannedAt || new Date().toISOString(),
+              universes: decoded.universes || {},
+              results: decoded.results,
+            });
+            pickKnifeFromRows(decoded.results);
+            return;
+          }
         }
       }
       // Fallback live mini-scan if snapshot unavailable

@@ -49,6 +49,7 @@ import {
   isAnyStepState,
   type ScreenerSortKey,
 } from '@/lib/atsScreener';
+import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
 import { cn, formatPrice } from '@/lib/utils';
 import {
   type DirectionFilter,
@@ -301,18 +302,17 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           return false;
         }
         const json = await res.json();
-        if (
-          json?.available &&
-          Array.isArray(json.results) &&
-          json.results.length > 0
-        ) {
-          setSnapshotReason(null);
-          loadSnapshot(category, {
-            scannedAt: json.scannedAt || new Date().toISOString(),
-            universes: json.universes || {},
-            results: json.results as ScreenerResult[],
-          });
-          return true;
+        if (json?.available) {
+          const decoded = decodeCompactSnapshot(json);
+          if (decoded.results.length > 0) {
+            setSnapshotReason(null);
+            loadSnapshot(category, {
+              scannedAt: decoded.scannedAt || new Date().toISOString(),
+              universes: decoded.universes || {},
+              results: decoded.results,
+            });
+            return true;
+          }
         }
         setSnapshotReason(json?.reason || 'snapshot_unavailable');
         markSnapshotChecked(category);
