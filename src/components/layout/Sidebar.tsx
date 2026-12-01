@@ -317,7 +317,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : 'border border-amber-400/70 bg-amber-100/80 text-amber-900 hover:bg-amber-200 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25'
                 )}
               >
-                {gravityFlipped ? '🙃 SOS' : 'Degen Anon'}
+                {gravityFlipped ? '🙃 SOS' : 'PLZ HALP!'}
               </button>
             </div>
             <p className="font-mono text-[9px] tracking-tight text-slate-500 dark:text-zinc-400">
