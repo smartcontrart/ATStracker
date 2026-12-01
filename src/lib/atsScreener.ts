@@ -574,14 +574,15 @@ function findHigherTimeframeSR(params: {
         sar <= livePrice &&
         (!htfLastBar || htfLastBar.low >= sar)
       ) {
-        const dist = (livePrice - sar) / livePrice;
-        if (dist <= proximityTol) {
+        const distLive = (livePrice - sar) / livePrice;
+        const distExt = Math.abs(refExtremePrice - sar) / livePrice;
+        if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
             label: `${htf}-SAR`,
             timeframe: htf,
             kind: 'SAR',
             price: sar,
-            distancePct: dist * 100,
+            distancePct: distLive * 100,
           });
         }
       } else if (
@@ -590,14 +591,15 @@ function findHigherTimeframeSR(params: {
         sar >= livePrice &&
         (!htfLastBar || htfLastBar.high <= sar)
       ) {
-        const dist = (sar - livePrice) / livePrice;
-        if (dist <= proximityTol) {
+        const distLive = (sar - livePrice) / livePrice;
+        const distExt = Math.abs(sar - refExtremePrice) / livePrice;
+        if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
             label: `${htf}-SAR`,
             timeframe: htf,
             kind: 'SAR',
             price: sar,
-            distancePct: dist * 100,
+            distancePct: distLive * 100,
           });
         }
       }

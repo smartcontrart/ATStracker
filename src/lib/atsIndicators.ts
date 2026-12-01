@@ -922,7 +922,8 @@ function populateSetup1234Signals(
     );
     if (higherTfs.length === 0) continue;
 
-    const maxAge = tf === 'D' ? 5 : 1;
+    const maxAge =
+      tf === 'D' ? 10 : tf === 'W' ? 5 : tf === 'M' ? 4 : 3;
     const maxLookback = Math.min(maxAge, bars.length - 2);
     const sma20Offset = bars.length - tfData.sma20.length;
     const bbOffset = bars.length - tfData.bollingerBands.length;
@@ -957,11 +958,21 @@ function populateSetup1234Signals(
               ? tfData.sma20[s20Idx].value
               : tfData.latestSMA20.value;
 
-          if (bars[k].close < bullInvalidFloor || bars[k].close >= s20AtK) {
+          if (bars[k].close < bullInvalidFloor) {
             bullStillValid = false;
           }
-          if (bars[k].close > bearInvalidCeil || bars[k].close <= s20AtK) {
+          if (bars[k].close > bearInvalidCeil) {
             bearStillValid = false;
+          }
+          // Keep Step 4 (TP2 M20 Hit) active for the bar it reaches M20 and 1 follow-through bar;
+          // expire older setups that already closed past M20 more than 2 bars ago.
+          if (k < bars.length - 2) {
+            if (bars[k].close >= s20AtK) {
+              bullStillValid = false;
+            }
+            if (bars[k].close <= s20AtK) {
+              bearStillValid = false;
+            }
           }
         }
       }
@@ -973,7 +984,8 @@ function populateSetup1234Signals(
 
       for (const htf of higherTfs) {
         const htfData = timeframes[htf];
-        const tolApp = htf === 'W' || htf === 'M' ? 0.012 : 0.014;
+        const tolApp =
+          htf === 'W' ? 0.02 : htf === 'M' ? 0.025 : 0.03;
         const tolBrk = (AUTOUR_OVERSHOOT_TOL_PCT[htf] || 1.2) / 100;
 
         const isNearBull = (level: number) =>
