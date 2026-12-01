@@ -58,9 +58,9 @@ interface ScreenerViewProps {
 }
 
 const CATEGORY_PLACEHOLDERS: Record<AssetCategory, string> = {
-  stocks: 'Add custom Stock/ETF (e.g., SNOW, ARM, SU.PA)...',
-  crypto: 'Add custom Crypto (e.g., HYPE, TAO, PEPE)...',
-  forex: 'Add custom FX pair (e.g., DXY, EURPLN, USDNOK)...',
+  stocks: 'Add custom Stonk/ETF (e.g., SNOW, ARM, SU.PA)...',
+  crypto: 'Add custom Shitcoin (e.g., HYPE, TAO, PEPE)...',
+  forex: 'Add custom Fiat pair (e.g., DXY, EURPLN, USDNOK)...',
 };
 
 const BATCH_SIZE = 25;
@@ -578,43 +578,50 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              ATS Multi-Timeframe BB-Exit Screener
+            <h1 className="font-mono text-xl font-black tracking-tight text-slate-950 dark:text-white sm:text-2xl">
+              <span className="text-amber-600 dark:text-amber-400">
+                SmartBerg
+              </span>{' '}
+              <span>BB-EXIT SCREENER</span>
             </h1>
-            <Badge variant="support" className="font-mono">
+            <Badge variant="support" className="font-mono font-bold">
               BB EXIT + HTF S/R
             </Badge>
             {dataSource[activeCategory] === 'snapshot' ? (
               <Badge
-                variant="outline"
-                className="font-mono text-[10px] border-sky-300 bg-sky-50 text-sky-800"
+                variant="sky"
+                className="font-mono text-[10px] font-bold"
               >
-                DAILY SNAPSHOT · INSTANT
+                DAILY TAPE · INSTANT
               </Badge>
             ) : (
               snapshotReason && (
                 <Badge
-                  variant="outline"
+                  variant="amber"
                   title={`Daily snapshot fallback reason: ${snapshotReason}`}
-                  className="font-mono text-[10px] border-amber-300 bg-amber-50 text-amber-800 cursor-help"
+                  className="font-mono text-[10px] cursor-help"
                 >
                   LIVE FALLBACK ({snapshotReason.slice(0, 32)})
                 </Badge>
               )
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-            Flags price exiting a Bollinger Band (
-            <span className="text-emerald-700 font-semibold">Bottom = Buy</span>{' '}
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-zinc-400 sm:text-sm">
+            Snipes price exiting a Bollinger Band (
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+              Bottom = BUY
+            </span>{' '}
             /{' '}
-            <span className="text-rose-700 font-semibold">Top = Sell</span>)
-            into strictly higher-timeframe{' '}
-            <span className="font-semibold text-slate-800">
+            <span className="text-rose-700 dark:text-rose-400 font-bold">
+              Top = SELL
+            </span>
+            ) into strictly higher-timeframe{' '}
+            <span className="font-semibold text-slate-800 dark:text-zinc-200">
               BB (Green=Sup / Red=Res), SAR, MM7, MM20, Jack, or Oggy
             </span>{' '}
             levels. Ranked by{' '}
-            <span className="font-mono font-semibold text-slate-900">
-              Confidence Score (0–100)
+            <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
+              Conviction Score (0–100)
             </span>
             : Timeframes (30) + S/R Count (30) + Earliness/Didi (20) + BB
             Divergence (20).
@@ -636,13 +643,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             onClick={() => triggerGlobalAssetLookup()}
           >
             <Search className="h-3.5 w-3.5" />
-            Lookup Any Asset (⌘K)
+            Snipe Ticker (⌘K)
           </Button>
 
           {isScanning ? (
             <Button variant="destructive" size="sm" onClick={stopActiveScan}>
               <Square className="h-3.5 w-3.5" />
-              Stop Scan
+              Kill Scan
             </Button>
           ) : rows.length > 120 ? (
             <>
@@ -655,7 +662,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   void runProgressiveUniverseScan(activeCategory, top50, false);
                 }}
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Live Refresh Top 50
               </Button>
               {snapshotCache[activeCategory] && (
@@ -685,7 +692,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 void runProgressiveUniverseScan(activeCategory, syms, true);
               }}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               Live Rescan ({getActiveSymbolsForCategory(activeCategory).length})
             </Button>
           )}
@@ -694,27 +701,27 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
       {/* Live Streaming Batch Progress Bar */}
       {isScanning && progress.total > 0 && (
-        <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 space-y-2">
+        <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-3 space-y-2 dark:border-amber-500/45 dark:bg-amber-500/[0.07] dark:shadow-[0_0_20px_rgba(245,158,11,0.1)]">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <span className="text-emerald-800 font-semibold flex items-center gap-2">
+            <span className="text-amber-900 dark:text-amber-300 font-bold flex items-center gap-2">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              Evaluating ATS States: {progress.completed} / {progress.total}{' '}
-              assets ({progressPct}%)
+              SCANNING TAPE: {progress.completed} / {progress.total} assets (
+              {progressPct}%)
             </span>
-            <span className="text-slate-600">
-              Active Setups:{' '}
-              <strong className="text-emerald-700">
+            <span className="text-slate-600 dark:text-zinc-400">
+              Active Plays:{' '}
+              <strong className="text-emerald-700 dark:text-emerald-400">
                 {step2Count} Step 2 Confirmed
               </strong>{' '}
               ·{' '}
-              <strong className="text-amber-700">
+              <strong className="text-amber-700 dark:text-amber-400">
                 {step1Count} Step 1 Wall
               </strong>
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-200 dark:bg-zinc-800">
             <div
-              className="h-full bg-emerald-600 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 dark:to-emerald-400 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -723,61 +730,63 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
+        <Card className="border-emerald-200 bg-gradient-to-br from-white to-emerald-50/60 dark:border-emerald-500/30 dark:from-[#0b0e14] dark:to-emerald-950/20">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                 STEP 2 • Reversal Confirmed
               </p>
-              <p className="mt-1 text-2xl font-bold font-mono text-emerald-700">
+              <p className="mt-1 text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
                 {step2Count}{' '}
-                <span className="text-xs font-normal text-slate-500">
+                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
                   (Conservative · Phase 3)
                 </span>
               </p>
             </div>
-            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-emerald-700">
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-400 dark:shadow-[0_0_12px_rgba(16,185,129,0.2)]">
               <Activity className="h-5 w-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-amber-200 bg-gradient-to-br from-white to-amber-50/60 dark:border-amber-500/35 dark:from-[#0b0e14] dark:to-amber-950/20">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                 STEP 1 • The Wall
               </p>
-              <p className="mt-1 text-2xl font-bold font-mono text-amber-700">
+              <p className="mt-1 text-2xl font-black font-mono text-amber-700 dark:text-amber-400">
                 {step1Count}{' '}
-                <span className="text-xs font-normal text-slate-500">
+                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
                   (Aggressive · Phase 2)
                 </span>
               </p>
             </div>
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-700">
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-700 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-400 dark:shadow-[0_0_12px_rgba(245,158,11,0.2)]">
               <Layers className="h-5 w-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-sky-200 bg-gradient-to-br from-white to-sky-50/50 dark:border-cyan-500/25 dark:from-[#0b0e14] dark:to-cyan-950/15">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Active BUY vs SELL Setups
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Active BUY vs SELL Flow
               </p>
-              <p className="mt-1 text-2xl font-bold font-mono text-slate-900">
-                <span className="text-emerald-700">
+              <p className="mt-1 text-2xl font-black font-mono text-slate-900 dark:text-white">
+                <span className="text-emerald-700 dark:text-emerald-400">
                   {activeBuySellCounts.buy}B
                 </span>
-                <span className="text-slate-300 mx-1.5">/</span>
-                <span className="text-rose-700">
+                <span className="text-slate-300 dark:text-zinc-600 mx-1.5">
+                  /
+                </span>
+                <span className="text-rose-700 dark:text-rose-400">
                   {activeBuySellCounts.sell}S
                 </span>
               </p>
             </div>
-            <div className="rounded-lg bg-sky-50 border border-sky-200 p-2.5 text-sky-700">
+            <div className="rounded-lg bg-sky-50 border border-sky-200 p-2.5 text-sky-700 dark:bg-cyan-500/15 dark:border-cyan-500/35 dark:text-cyan-400">
               <ArrowUpRight className="h-5 w-5" />
             </div>
           </CardContent>
@@ -786,22 +795,22 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         <Card>
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Universe Coverage
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Tape Coverage
               </p>
-              <p className="mt-1 text-2xl font-bold font-mono text-slate-900">
+              <p className="mt-1 text-2xl font-black font-mono text-slate-900 dark:text-white">
                 {rows.length}{' '}
-                <span className="text-xs font-normal text-slate-500">
+                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
                   Assets Scanned
                 </span>
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
                 {scannedTimestamp
                   ? `Updated ${new Date(scannedTimestamp).toLocaleTimeString()}`
                   : 'Scanning...'}
               </p>
             </div>
-            <div className="rounded-lg bg-slate-100 border border-slate-200 p-2.5 text-slate-700">
+            <div className="rounded-lg bg-slate-100 border border-slate-200 p-2.5 text-amber-600 dark:bg-zinc-800/80 dark:border-zinc-700 dark:text-amber-400">
               <Target className="h-5 w-5" />
             </div>
           </CardContent>
@@ -809,10 +818,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       </div>
 
       {/* Universe Selector + State Filter + Sort Controls */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-zinc-800/90 dark:bg-[#0b0e14]/95 dark:shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">
+            <span className="font-mono text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400/90">
               Universe:
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -834,10 +843,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       setUniversePreset(activeCategory, preset.id);
                     }}
                     className={cn(
-                      'rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors',
+                      'rounded-md border px-2.5 py-1 font-mono text-xs font-bold transition-colors',
                       active
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm dark:bg-amber-500/15 dark:text-amber-300 dark:shadow-[0_0_10px_rgba(245,158,11,0.18)]'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-zinc-800 dark:bg-[#10141f] dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-100'
                     )}
                   >
                     {displayLabel}
@@ -871,9 +880,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
         {/* 14 Thematic Stock Lists (.itf Sectors) */}
         {thematicPresets.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-              14 Thématiques AT.S:
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 dark:border-zinc-800/80 pt-2.5">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mr-1">
+              14 Sector Plays:
             </span>
             {thematicPresets.map((preset) => {
               const active = currentPresetId === preset.id;
@@ -887,10 +896,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     setUniversePreset(activeCategory, preset.id);
                   }}
                   className={cn(
-                    'rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                    'rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors',
                     active
-                      ? 'border-sky-500 bg-sky-50 text-sky-900 font-semibold shadow-sm'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'border-sky-500 bg-sky-50 text-sky-900 font-bold shadow-sm dark:border-cyan-400/70 dark:bg-cyan-500/15 dark:text-cyan-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-800 dark:bg-[#0d111a] dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-100'
                   )}
                 >
                   {preset.label}
@@ -901,22 +910,22 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         )}
 
         {/* Index Filter Toggles (Stocks) + Step 1 / Step 2 Toggles + Direction + Sort + Search */}
-        <div className="flex flex-col gap-2.5 border-t border-slate-200 pt-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-2.5 border-t border-slate-200 dark:border-zinc-800 pt-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Index Filter Toggles (Instant client-side filter without rescanning) */}
+            {/* Index Filter Toggles */}
             {activeCategory === 'stocks' && (
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-                <span className="px-2 text-[11px] font-semibold text-slate-500">
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
+                <span className="px-2 font-mono text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-500">
                   Index:
                 </span>
                 <button
                   type="button"
                   onClick={() => clearIndexFilters()}
                   className={cn(
-                    'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                    'rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
                     activeIndexFilters.length === 0
-                      ? 'bg-slate-900 text-white shadow-sm font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                   )}
                 >
                   All
@@ -951,19 +960,19 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       type="button"
                       onClick={() => toggleIndexFilter(idxOpt.id)}
                       className={cn(
-                        'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                        'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
                         isOn
-                          ? 'bg-sky-600 text-white shadow-sm font-semibold'
-                          : 'bg-white/70 text-slate-700 hover:bg-white hover:text-slate-950'
+                          ? 'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_10px_rgba(34,211,238,0.3)]'
+                          : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
                       )}
                     >
                       <span>{idxOpt.label}</span>
                       <span
                         className={cn(
-                          'rounded px-1 font-mono text-[10px] font-bold',
+                          'rounded px-1 font-mono text-[10px] font-extrabold',
                           isOn
-                            ? 'bg-sky-800/70 text-white'
-                            : 'bg-slate-200/80 text-slate-600'
+                            ? 'bg-sky-800/70 text-white dark:bg-black/25 dark:text-black'
+                            : 'bg-slate-200/80 text-slate-600 dark:bg-zinc-800 dark:text-cyan-300'
                         )}
                       >
                         {idxOpt.count}
@@ -975,18 +984,18 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             )}
 
             {/* Dedicated Step 1 & Step 2 Independent Toggles */}
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-              <span className="px-2 text-[11px] font-semibold text-slate-500">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
+              <span className="px-2 font-mono text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-500">
                 Setup:
               </span>
               <button
                 type="button"
                 onClick={() => setStateFilter('ALL')}
                 className={cn(
-                  'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
                   activeStateFilter === 'ALL'
-                    ? 'bg-slate-900 text-white shadow-sm font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                 )}
               >
                 All
@@ -995,19 +1004,19 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 type="button"
                 onClick={handleToggleStep1}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
+                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-bold transition-colors',
                   step1Selected
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'bg-white/70 text-slate-700 hover:bg-white hover:text-slate-950'
+                    ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                    : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
                 )}
               >
                 <span>{step1Selected ? '✓ ' : ''}Step 1</span>
                 <span
                   className={cn(
-                    'rounded px-1 font-mono text-[10px] font-bold',
+                    'rounded px-1 font-mono text-[10px] font-extrabold',
                     step1Selected
-                      ? 'bg-amber-700/60 text-white'
-                      : 'bg-amber-100 text-amber-800'
+                      ? 'bg-black/20 text-black'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                   )}
                 >
                   {step1Count}
@@ -1017,19 +1026,19 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 type="button"
                 onClick={handleToggleStep2}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
+                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-bold transition-colors',
                   step2Selected
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-white/70 text-slate-700 hover:bg-white hover:text-slate-950'
+                    ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                    : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
                 )}
               >
                 <span>{step2Selected ? '✓ ' : ''}Step 2</span>
                 <span
                   className={cn(
-                    'rounded px-1 font-mono text-[10px] font-bold',
+                    'rounded px-1 font-mono text-[10px] font-extrabold',
                     step2Selected
-                      ? 'bg-emerald-800/60 text-white'
-                      : 'bg-emerald-100 text-emerald-800'
+                      ? 'bg-emerald-800/60 text-white dark:bg-black/25 dark:text-black'
+                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                   )}
                 >
                   {step2Count}
@@ -1038,7 +1047,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             </div>
 
             {/* Buy / Sell Direction Filter */}
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
               {(
                 [
                   { id: 'ALL', label: 'All' },
@@ -1053,10 +1062,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     type="button"
                     onClick={() => setDirectionFilter(opt.id)}
                     className={cn(
-                      'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                      'rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
                       active
-                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? opt.id === 'LONG'
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black shadow-sm'
+                          : opt.id === 'SHORT'
+                          ? 'bg-rose-600 text-white dark:bg-rose-500 shadow-sm'
+                          : 'bg-white text-slate-900 dark:bg-zinc-100 dark:text-black shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                     )}
                   >
                     {opt.label}
@@ -1068,9 +1081,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Explicit Sort Mode Selector */}
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-              <span className="px-2 text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                <ArrowDownUp className="h-3 w-3" />
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
+              <span className="px-2 font-mono text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-500 flex items-center gap-1">
+                <ArrowDownUp className="h-3 w-3 text-amber-600 dark:text-amber-400" />
                 Sort:
               </span>
               {(
@@ -1087,10 +1100,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     type="button"
                     onClick={() => setSortBy(sOpt.id)}
                     className={cn(
-                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      'rounded-md px-2.5 py-1 font-mono text-xs font-bold transition-colors',
                       active
-                        ? 'bg-slate-900 text-white shadow-sm font-semibold'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-amber-500 text-black shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                     )}
                   >
                     {sOpt.label}
@@ -1100,7 +1113,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-amber-600 dark:text-amber-400/80" />
               <Input
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
@@ -1113,8 +1126,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       </div>
 
       {scanError && (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" />
+        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-mono text-xs text-amber-900 dark:border-amber-500/45 dark:bg-amber-500/10 dark:text-amber-200">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>{scanError}</span>
         </div>
       )}
@@ -1123,11 +1136,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       {topActiveSetups.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Active Setup Spotlight — Step 2 Confirmed &amp; Step 1 Wall
+            <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              High-Conviction Spotlight — Step 2 Confirmed &amp; Step 1 Wall
             </h2>
-            <span className="text-[11px] text-slate-500">
-              Click any card to open its 6-Pane ATS Charts
+            <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-500">
+              Click any card to launch 6-Pane Terminal
             </span>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -1140,35 +1153,35 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   type="button"
                   onClick={() => onSelectCandidate(hit.symbol, hit.category)}
                   className={cn(
-                    'flex flex-col justify-between rounded-xl border p-3 text-left transition-all shadow-sm hover:-translate-y-0.5 bg-white',
+                    'flex flex-col justify-between rounded-xl border p-3 text-left transition-all shadow-sm hover:-translate-y-0.5 bg-white dark:bg-[#0b0e14]',
                     hit.atsState === 'STEP 2: REVERSAL CONFIRMED'
                       ? isSell
-                        ? 'border-rose-300 bg-rose-50/40 hover:border-rose-500'
-                        : 'border-emerald-300 bg-emerald-50/40 hover:border-emerald-500'
-                      : 'border-amber-300 bg-amber-50/40 hover:border-amber-500'
+                        ? 'border-rose-300 bg-rose-50/40 hover:border-rose-500 dark:border-rose-500/45 dark:bg-gradient-to-b dark:from-rose-950/25 dark:to-[#0b0e14] dark:hover:border-rose-400 dark:hover:shadow-[0_0_20px_rgba(244,63,94,0.2)]'
+                        : 'border-emerald-300 bg-emerald-50/40 hover:border-emerald-500 dark:border-emerald-500/45 dark:bg-gradient-to-b dark:from-emerald-950/25 dark:to-[#0b0e14] dark:hover:border-emerald-400 dark:hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
+                      : 'border-amber-300 bg-amber-50/40 hover:border-amber-500 dark:border-amber-500/45 dark:bg-gradient-to-b dark:from-amber-950/25 dark:to-[#0b0e14] dark:hover:border-amber-400 dark:hover:shadow-[0_0_20px_rgba(245,158,11,0.2)]'
                   )}
                 >
                   <div className="flex items-center justify-between gap-1.5 w-full">
-                    <span className="font-mono text-sm font-bold text-slate-900 truncate">
+                    <span className="font-mono text-sm font-black text-slate-950 dark:text-white truncate">
                       {hit.displaySymbol}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
                       <span
                         title={`Score ${hit.setupConfidenceScore}/100 (TF ${hit.scoreBreakdown?.timeframePts ?? 0}/30 · S/R ${hit.scoreBreakdown?.srCountPts ?? 0}/30 · Didi ${hit.scoreBreakdown?.earlinessPts ?? 0}/20 · BB Div ${hit.scoreBreakdown?.bbDivergencePts ?? 0}/20)`}
                         className={cn(
-                          'rounded px-1.5 py-0.5 font-mono text-[10px] font-extrabold',
+                          'rounded px-1.5 py-0.5 font-mono text-[10px] font-black',
                           hit.setupConfidenceScore >= 75
-                            ? 'bg-emerald-600 text-white'
+                            ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black'
                             : hit.setupConfidenceScore >= 50
-                            ? 'bg-amber-500 text-white'
-                            : 'bg-slate-700 text-white'
+                            ? 'bg-amber-500 text-black'
+                            : 'bg-slate-700 text-white dark:bg-zinc-700 dark:text-zinc-100'
                         )}
                       >
                         {hit.setupConfidenceScore}/100
                       </span>
                       <Badge
                         variant={isSell ? 'resistance' : 'support'}
-                        className="text-[9px] px-1.5 py-0 font-mono"
+                        className="text-[9px] px-1.5 py-0 font-mono font-bold"
                       >
                         {hit.setupSide}
                       </Badge>
@@ -1177,7 +1190,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
                   <div className="mt-2 flex flex-wrap items-center gap-1">
                     {hit.bbExitTimeframe && hit.highestHtfTimeframe && (
-                      <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                      <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-amber-300">
                         {hit.bbExitTimeframe} BB → {hit.highestHtfTimeframe}
                       </span>
                     )}
@@ -1196,7 +1209,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       {hit.matchedHtfLevels.slice(0, 2).map((lvl, idx) => (
                         <span
                           key={`${lvl.label}-${idx}`}
-                          className="rounded border border-slate-200 bg-white/90 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-700"
+                          className="rounded border border-slate-200 bg-white/90 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-700 dark:border-zinc-700/90 dark:bg-[#111623] dark:text-zinc-300"
                         >
                           {lvl.label}
                         </span>
@@ -1204,8 +1217,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     </div>
                   )}
 
-                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-slate-700 w-full">
-                    <span className="font-bold text-slate-900">
+                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-slate-600 dark:text-zinc-400 w-full">
+                    <span className="font-bold text-slate-900 dark:text-zinc-100">
                       {hit.ClusterDensityCount}{' '}
                       {isSell
                         ? hit.ClusterDensityCount === 1
@@ -1215,7 +1228,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         ? 'Sup'
                         : 'Sups'}
                     </span>
-                    <span className="text-rose-700 font-semibold">
+                    <span className="text-rose-700 dark:text-rose-400 font-bold">
                       Didi {hit.RiskToDidi.toFixed(2)}%
                     </span>
                   </div>
@@ -1226,8 +1239,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         </div>
       )}
 
-      {/* Main ATS State Detection Table */}
-      <Card className="overflow-hidden border-slate-200">
+      {/* Main Smartberg Screener Table */}
+      <Card className="overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -1236,7 +1249,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSortBy('STATE')}
-                  className="inline-flex items-center gap-1 font-semibold hover:text-slate-950"
+                  className="inline-flex items-center gap-1 font-bold hover:text-amber-700 dark:hover:text-amber-300"
                 >
                   Score &amp; BB Exit → HTF
                   {activeSort === 'STATE' && <span>↓</span>}
@@ -1246,7 +1259,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSortBy('CLUSTER')}
-                  className="inline-flex items-center gap-1 font-semibold hover:text-slate-950"
+                  className="inline-flex items-center gap-1 font-bold hover:text-amber-700 dark:hover:text-amber-300"
                 >
                   S/R Count &amp; Levels (BB/SAR/MM/J/O)
                   {activeSort === 'CLUSTER' && <span>↓</span>}
@@ -1256,7 +1269,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSortBy('RISK')}
-                  className="inline-flex items-center gap-1 font-semibold hover:text-slate-950"
+                  className="inline-flex items-center gap-1 font-bold hover:text-amber-700 dark:hover:text-amber-300"
                 >
                   Risk to Didi (%)
                   {activeSort === 'RISK' && <span>↑</span>}
@@ -1273,7 +1286,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               Array.from({ length: 6 }).map((_, idx) => (
                 <TableRow key={idx} className="animate-pulse">
                   <TableCell colSpan={6} className="py-5">
-                    <div className="h-5 w-full rounded bg-slate-100" />
+                    <div className="h-5 w-full rounded bg-slate-100 dark:bg-zinc-800/70" />
                   </TableCell>
                 </TableRow>
               ))
@@ -1281,10 +1294,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               <TableRow>
                 <TableCell
                   colSpan={6}
-                  className="py-12 text-center text-slate-500"
+                  className="py-12 text-center font-mono text-slate-500 dark:text-zinc-500"
                 >
-                  No assets match the current state filter. Switch to &ldquo;All
-                  States&rdquo; to inspect every scanned ticker.
+                  No assets match the current state filter. Switch to &ldquo;All&rdquo;
+                  to inspect every scanned ticker.
                 </TableCell>
               </TableRow>
             ) : (
@@ -1310,44 +1323,44 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         'cursor-pointer group transition-colors',
                         row.atsState === 'STEP 2: REVERSAL CONFIRMED'
                           ? isSell
-                            ? 'bg-rose-50/45 hover:bg-rose-50/80'
-                            : 'bg-emerald-50/45 hover:bg-emerald-50/80'
+                            ? 'bg-rose-50/45 hover:bg-rose-50/80 dark:bg-rose-500/[0.06] dark:hover:bg-rose-500/[0.12]'
+                            : 'bg-emerald-50/45 hover:bg-emerald-50/80 dark:bg-emerald-500/[0.06] dark:hover:bg-emerald-500/[0.12]'
                           : row.atsState === 'STEP 1: THE WALL'
-                          ? 'bg-amber-50/40 hover:bg-amber-50/80'
-                          : 'hover:bg-slate-50'
+                          ? 'bg-amber-50/40 hover:bg-amber-50/80 dark:bg-amber-500/[0.05] dark:hover:bg-amber-500/[0.11]'
+                          : 'hover:bg-slate-50 dark:hover:bg-zinc-800/45'
                       )}
                     >
                       {/* 1. Ticker & Live Price */}
                       <TableCell className="align-top">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-sm font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                            <span className="font-mono text-sm font-black text-slate-950 group-hover:text-amber-700 dark:text-white dark:group-hover:text-amber-400 transition-colors">
                               {row.displaySymbol}
                             </span>
                             {isActive && (
                               <Badge
                                 variant={isSell ? 'resistance' : 'support'}
-                                className="text-[9px] px-1.5 py-0 font-mono"
+                                className="text-[9px] px-1.5 py-0 font-mono font-bold"
                               >
                                 {row.setupSide}
                               </Badge>
                             )}
                           </div>
                           {row.name && (
-                            <p className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                            <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-[145px]">
                               {row.name}
                             </p>
                           )}
                           <div className="mt-1 flex items-center gap-1.5 font-mono text-xs">
-                            <span className="text-slate-900 font-semibold">
+                            <span className="text-slate-900 dark:text-zinc-100 font-bold">
                               {formatPrice(row.livePrice, row.category)}
                             </span>
                             <span
                               className={cn(
-                                'text-[11px] font-semibold',
+                                'text-[11px] font-bold',
                                 isPositive24h
-                                  ? 'text-emerald-700'
-                                  : 'text-rose-700'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-rose-700 dark:text-rose-400'
                               )}
                             >
                               {isPositive24h ? '+' : ''}
@@ -1365,12 +1378,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               <span
                                 title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/30 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/30 · Earliness (Didi): ${row.scoreBreakdown?.earlinessPts ?? 0}/20 · BB Divergence: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/20 (+${(row.scoreBreakdown?.bbExpansionPct ?? 0).toFixed(1)}% BW)`}
                                 className={cn(
-                                  'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-extrabold text-white',
+                                  'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-black',
                                   row.setupConfidenceScore >= 75
-                                    ? 'bg-emerald-600'
+                                    ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black'
                                     : row.setupConfidenceScore >= 50
-                                    ? 'bg-amber-500'
-                                    : 'bg-slate-700'
+                                    ? 'bg-amber-500 text-black'
+                                    : 'bg-slate-700 text-white dark:bg-zinc-700 dark:text-zinc-100'
                                 )}
                               >
                                 {row.setupConfidenceScore}/100
@@ -1381,8 +1394,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               row.highestHtfTimeframe && (
                                 <span
                                   className={cn(
-                                    'inline-flex items-center rounded px-2 py-0.5 font-mono text-[11px] font-extrabold text-white',
-                                    isSell ? 'bg-rose-700' : 'bg-emerald-700'
+                                    'inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-extrabold',
+                                    isSell
+                                      ? 'border-rose-400 bg-rose-600 text-white dark:border-rose-500/60 dark:bg-rose-500/20 dark:text-rose-200'
+                                      : 'border-emerald-500 bg-emerald-600 text-white dark:border-emerald-500/60 dark:bg-emerald-500/20 dark:text-emerald-200'
                                   )}
                                 >
                                   {row.bbExitTimeframe} BB →{' '}
@@ -1400,31 +1415,31 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             )}
                           </div>
                           {isActive && row.scoreBreakdown && (
-                            <div className="text-[10px] font-mono text-slate-500">
+                            <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-500">
                               TF {row.scoreBreakdown.timeframePts} · S/R{' '}
                               {row.scoreBreakdown.srCountPts} · Didi{' '}
                               {row.scoreBreakdown.earlinessPts} · BB Div{' '}
                               {row.scoreBreakdown.bbDivergencePts}
                             </div>
                           )}
-                          <p className="text-xs text-slate-700 leading-snug line-clamp-2">
+                          <p className="text-xs text-slate-700 dark:text-zinc-300 leading-snug line-clamp-2">
                             {row.thesisHeadline}
                           </p>
                         </div>
                       </TableCell>
 
-                      {/* 3. Matched Higher-TF S/R Levels Column (SAR, MM7, MM20, Jack, Oggy) */}
+                      {/* 3. Matched Higher-TF S/R Levels Column */}
                       <TableCell className="align-top">
                         <div className="space-y-1.5 font-mono">
                           <div className="flex items-center gap-1.5">
                             <span
                               className={cn(
-                                'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-extrabold',
+                                'inline-flex items-center rounded border px-2 py-0.5 text-xs font-extrabold',
                                 row.ClusterDensityCount >= 2
-                                  ? 'border-emerald-400 bg-emerald-100 text-emerald-900'
+                                  ? 'border-emerald-400 bg-emerald-100 text-emerald-900 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300'
                                   : row.ClusterDensityCount >= 1
-                                  ? 'border-sky-300 bg-sky-50 text-sky-900'
-                                  : 'border-slate-200 bg-slate-100 text-slate-500'
+                                  ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-cyan-500/45 dark:bg-cyan-500/15 dark:text-cyan-300'
+                                  : 'border-slate-200 bg-slate-100 text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500'
                               )}
                             >
                               {row.ClusterDensityCount}{' '}
@@ -1439,7 +1454,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           </div>
                           {row.matchedHtfLevels &&
                           row.matchedHtfLevels.length > 0 ? (
-                            <div className="flex flex-wrap gap-1 max-w-[200px]">
+                            <div className="flex flex-wrap gap-1 max-w-[210px]">
                               {row.matchedHtfLevels.slice(0, 4).map((lvl, idx) => {
                                 const signedPct =
                                   row.livePrice > 0
@@ -1458,30 +1473,30 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     className={cn(
                                       'rounded border px-1.5 py-0.5 text-[10px] font-bold',
                                       lvl.kind === 'Oggy'
-                                        ? 'border-blue-300 bg-blue-50 text-blue-800'
+                                        ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-500/50 dark:bg-blue-500/15 dark:text-blue-300'
                                         : lvl.kind === 'SAR'
-                                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
+                                        ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/50 dark:bg-indigo-500/15 dark:text-indigo-300'
                                         : lvl.kind === 'MM7' ||
                                           lvl.kind === 'MM20'
-                                        ? 'border-sky-300 bg-sky-50 text-sky-900'
+                                        ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-cyan-500/45 dark:bg-cyan-500/15 dark:text-cyan-300'
                                         : isSell
-                                        ? 'border-rose-300 bg-rose-50 text-rose-800'
-                                        : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-300'
+                                        : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300'
                                     )}
                                   >
                                     {lvl.label}{' '}
-                                    <span className="opacity-75">{pctStr}</span>
+                                    <span className="opacity-80">{pctStr}</span>
                                   </span>
                                 );
                               })}
                               {row.matchedHtfLevels.length > 4 && (
-                                <span className="text-[10px] text-slate-500">
+                                <span className="text-[10px] text-slate-500 dark:text-zinc-500">
                                   +{row.matchedHtfLevels.length - 4}
                                 </span>
                               )}
                             </div>
                           ) : (
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-500">
                               No HTF S/R match
                             </div>
                           )}
@@ -1494,29 +1509,29 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="flex items-center gap-1.5">
                             <span
                               className={cn(
-                                'text-sm font-extrabold',
+                                'text-sm font-black',
                                 row.atsState === 'INVALIDATED'
-                                  ? 'text-rose-700 line-through'
+                                  ? 'text-rose-700 dark:text-rose-400 line-through'
                                   : row.RiskToDidi <= 0.75
-                                  ? 'text-emerald-700'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
                                   : row.RiskToDidi <= 1.75
-                                  ? 'text-amber-700'
-                                  : 'text-slate-700'
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-700 dark:text-zinc-300'
                               )}
                             >
                               {row.RiskToDidi.toFixed(2)}%
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-500">
                             Didi:{' '}
-                            <span className="font-semibold text-slate-800">
+                            <span className="font-semibold text-slate-800 dark:text-zinc-200">
                               {formatPrice(row.didiPrice, row.category)}
                             </span>
                           </div>
                         </div>
                       </TableCell>
 
-                      {/* 5. Unbroken MTF Horizons (Jack Green/Red + Oggy Blue) */}
+                      {/* 5. Unbroken MTF Horizons */}
                       <TableCell className="align-top">
                         <div className="grid grid-cols-3 gap-1 sm:grid-cols-6 min-w-[250px]">
                           {ALL_TIMEFRAMES.map((tf) => {
@@ -1528,7 +1543,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               return (
                                 <div
                                   key={tf}
-                                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-mono text-[10px] text-slate-400"
+                                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-mono text-[10px] text-slate-400 dark:border-zinc-800/80 dark:bg-[#0d111a] dark:text-zinc-600"
                                 >
                                   <div>{tf}</div>
                                   <div>—</div>
@@ -1556,23 +1571,29 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                   'rounded border px-1.5 py-1 text-center font-mono text-[10px] transition-colors',
                                   hasTouch
                                     ? hasOggyTouch
-                                      ? 'border-blue-500 bg-blue-50 text-blue-950 ring-1 ring-blue-300'
+                                      ? 'border-blue-500 bg-blue-50 text-blue-950 ring-1 ring-blue-300 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-100 dark:ring-blue-400/50'
                                       : touchPolarity === 'GREEN'
-                                      ? 'border-emerald-500 bg-emerald-100 text-emerald-950 ring-1 ring-emerald-400'
-                                      : 'border-rose-500 bg-rose-100 text-rose-950 ring-1 ring-rose-400'
-                                    : 'border-slate-200 bg-white text-slate-800'
+                                      ? 'border-emerald-500 bg-emerald-100 text-emerald-950 ring-1 ring-emerald-400 dark:border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-100 dark:ring-emerald-400/50'
+                                      : 'border-rose-500 bg-rose-100 text-rose-950 ring-1 ring-rose-400 dark:border-rose-400 dark:bg-rose-500/20 dark:text-rose-100 dark:ring-rose-400/50'
+                                    : 'border-slate-200 bg-white text-slate-800 dark:border-zinc-800 dark:bg-[#10141f] dark:text-zinc-300'
                                 )}
                               >
                                 <div className="font-bold text-[10px] flex items-center justify-center gap-0.5">
                                   <span>{tf}</span>
-                                  {hasTouch && <span>★</span>}
+                                  {hasTouch && (
+                                    <span className="text-amber-600 dark:text-amber-300">
+                                      ★
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="text-[9px] tracking-tighter font-semibold">
-                                  <span className="text-emerald-700">
+                                <div className="text-[9px] tracking-tighter font-bold">
+                                  <span className="text-emerald-700 dark:text-emerald-400">
                                     {h.greenCount}G
                                   </span>
-                                  <span className="text-slate-300">/</span>
-                                  <span className="text-rose-700">
+                                  <span className="text-slate-300 dark:text-zinc-600">
+                                    /
+                                  </span>
+                                  <span className="text-rose-700 dark:text-rose-400">
                                     {h.redCount}R
                                   </span>
                                 </div>
@@ -1580,7 +1601,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             );
                           })}
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-500 font-mono">
+                        <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-500 dark:text-zinc-500 font-mono">
                           <span>{row.volatilitySignal}</span>
                         </div>
                       </TableCell>
@@ -1599,7 +1620,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               );
                             }}
                           >
-                            <Info className="h-3 w-3 text-sky-600" />
+                            <Info className="h-3 w-3 text-sky-600 dark:text-cyan-400" />
                             Checks
                             {isExpanded ? (
                               <ChevronUp className="h-3 w-3" />
@@ -1611,7 +1632,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 text-emerald-700 hover:text-emerald-900 px-2 text-xs font-semibold"
+                            className="h-7 font-mono text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 px-2 text-xs font-bold"
                             onClick={(e) => {
                               e.stopPropagation();
                               onSelectCandidate(row.symbol, row.category);
@@ -1625,7 +1646,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 text-slate-400 hover:text-rose-600"
+                              className="h-7 w-7 text-slate-400 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400"
                               title="Remove from custom watchlist"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1641,15 +1662,15 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
                     {/* Expandable Chronological State Gatekeeper Audit Drawer */}
                     {isExpanded && (
-                      <TableRow className="bg-slate-50/90 hover:bg-slate-50/90">
+                      <TableRow className="bg-slate-50/90 hover:bg-slate-50/90 dark:bg-[#080b12] dark:hover:bg-[#080b12]">
                         <TableCell
                           colSpan={6}
-                          className="p-4 border-b border-slate-200"
+                          className="p-4 border-b border-slate-200 dark:border-zinc-800"
                         >
                           <div className="space-y-3">
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                               <div>
-                                <h4 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                                <h4 className="font-mono text-sm font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
                                   <span>
                                     Chronological State Audit —{' '}
                                     {row.displaySymbol}
@@ -1660,14 +1681,18 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                   >
                                     {row.atsState}
                                   </Badge>
-                                  <span className="font-mono text-xs text-slate-600">
+                                  <span className="font-mono text-xs text-slate-600 dark:text-zinc-400">
                                     ClusterDensityCount:{' '}
-                                    <strong>{row.ClusterDensityCount}</strong> ·
-                                    RiskToDidi:{' '}
-                                    <strong>{row.RiskToDidi.toFixed(2)}%</strong>
+                                    <strong className="text-slate-950 dark:text-white">
+                                      {row.ClusterDensityCount}
+                                    </strong>{' '}
+                                    · RiskToDidi:{' '}
+                                    <strong className="text-amber-700 dark:text-amber-300">
+                                      {row.RiskToDidi.toFixed(2)}%
+                                    </strong>
                                   </span>
                                 </h4>
-                                <ul className="mt-2 space-y-1 text-xs text-slate-700 list-disc pl-5">
+                                <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-300 list-disc pl-5">
                                   {row.reasoningBullets.map((bullet, bIdx) => (
                                     <li key={bIdx}>{bullet}</li>
                                   ))}
@@ -1680,7 +1705,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                   onSelectCandidate(row.symbol, row.category)
                                 }
                               >
-                                Open 6-Pane ATS Charts
+                                Launch 6-Pane Terminal
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </Button>
                             </div>
@@ -1696,13 +1721,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         </Table>
 
         {filteredRows.length > visibleLimit && (
-          <div className="flex items-center justify-center border-t border-slate-200 bg-slate-50 p-3">
+          <div className="flex items-center justify-center border-t border-slate-200 bg-slate-50 dark:border-zinc-800 dark:bg-[#080a0f] p-3">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setVisibleLimit((prev) => prev + 60)}
             >
-              Show More ({visibleLimit} of {filteredRows.length} assets shown)
+              Load More ({visibleLimit} of {filteredRows.length} assets shown)
             </Button>
           </div>
         )}

@@ -795,21 +795,21 @@ export const ATSChart: React.FC<ATSChartProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col rounded-xl border bg-white overflow-hidden transition-all shadow-sm',
+        'flex flex-col rounded-xl border bg-white dark:bg-[#0b0e14] overflow-hidden transition-all shadow-sm dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]',
         wallHighlightType === 'RESISTANCE'
-          ? 'border-rose-400 ring-1 ring-rose-300'
+          ? 'border-rose-400 ring-1 ring-rose-300 dark:border-rose-500/80 dark:ring-rose-500/40 dark:shadow-[0_0_18px_rgba(244,63,94,0.2)]'
           : isHighlightedWallTimeframe || wallHighlightType === 'SUPPORT'
-          ? 'border-emerald-500 ring-1 ring-emerald-300'
-          : 'border-slate-200'
+          ? 'border-emerald-500 ring-1 ring-emerald-300 dark:border-emerald-400/80 dark:ring-emerald-400/40 dark:shadow-[0_0_18px_rgba(16,185,129,0.2)]'
+          : 'border-slate-200 dark:border-zinc-800'
       )}
     >
       {/* Compact Timeframe Header + Setup 1-2-3-4 Status */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-[#0f131d]">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex h-5 items-center rounded bg-slate-900 px-1.5 font-mono text-xs font-bold text-white">
+          <span className="inline-flex h-5 items-center rounded bg-amber-500 px-1.5 font-mono text-xs font-black text-black">
             {data.timeframe}
           </span>
-          <span className="text-xs font-semibold text-slate-700 hidden sm:inline">
+          <span className="font-mono text-xs font-semibold text-slate-700 dark:text-zinc-300 hidden sm:inline">
             {TIMEFRAME_LABELS[data.timeframe]}
           </span>
 
@@ -851,21 +851,21 @@ export const ATSChart: React.FC<ATSChartProps> = ({
 
         <div className="flex items-center gap-1.5 text-[11px] font-mono">
           <span
-            className="text-emerald-700 font-bold"
+            className="text-emerald-700 dark:text-emerald-400 font-bold"
             title="Unbroken Green Jack Supports"
           >
             {jackGreenCount}JG
           </span>
-          <span className="text-slate-400">/</span>
+          <span className="text-slate-400 dark:text-zinc-600">/</span>
           <span
-            className="text-rose-700 font-bold"
+            className="text-rose-700 dark:text-rose-400 font-bold"
             title="Unbroken Red Jack Resistances"
           >
             {jackRedCount}JR
           </span>
-          <span className="text-slate-400">/</span>
+          <span className="text-slate-400 dark:text-zinc-600">/</span>
           <span
-            className="text-blue-600 font-bold"
+            className="text-blue-600 dark:text-blue-400 font-bold"
             title="Unbroken Blue Oggy Lines"
           >
             {oggyBlueCount}OB
@@ -874,7 +874,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
             <button
               type="button"
               onClick={onExpand}
-              className="ml-1.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-700 hover:bg-slate-100"
+              className="ml-1.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 hover:border-amber-500 hover:text-amber-700 dark:border-zinc-700 dark:bg-[#141a28] dark:text-zinc-200 dark:hover:border-amber-500/60 dark:hover:text-amber-300"
               title={isExpanded ? 'Grille 6 graphiques' : 'Agrandir'}
             >
               {isExpanded ? 'Grille' : 'Focus'}
@@ -884,34 +884,34 @@ export const ATSChart: React.FC<ATSChartProps> = ({
       </div>
 
       {/* Synchronized OHLC + M7/M20 HUD Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 bg-white px-3 py-1 text-[11px] font-mono text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 bg-white px-3 py-1 text-[11px] font-mono text-slate-500 dark:border-zinc-800/90 dark:bg-[#0a0d14] dark:text-zinc-400">
         <div className="flex items-center gap-2 truncate">
-          <span className="text-slate-800 font-semibold">
+          <span className="text-amber-700 dark:text-amber-300 font-bold">
             {hudBar ? hudBar.bucketKey : '—'}
           </span>
           {hudBar && (
             <>
               <span>
                 O:
-                <span className="text-slate-800 ml-0.5">
+                <span className="text-slate-800 dark:text-zinc-200 ml-0.5">
                   {formatPrice(hudBar.open, category)}
                 </span>
               </span>
               <span>
                 H:
-                <span className="text-emerald-700 font-medium ml-0.5">
+                <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-0.5">
                   {formatPrice(hudBar.high, category)}
                 </span>
               </span>
               <span>
                 L:
-                <span className="text-rose-700 font-medium ml-0.5">
+                <span className="text-rose-700 dark:text-rose-400 font-semibold ml-0.5">
                   {formatPrice(hudBar.low, category)}
                 </span>
               </span>
               <span>
                 C:
-                <span className="text-slate-950 font-bold ml-0.5">
+                <span className="text-slate-950 dark:text-white font-bold ml-0.5">
                   {formatPrice(hudBar.close, category)}
                 </span>
               </span>
@@ -919,11 +919,13 @@ export const ATSChart: React.FC<ATSChartProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-[10px] font-semibold">
+        <div className="flex items-center gap-2 text-[10px] font-bold">
           {data.latestSMA7 && (
             <span
               className={cn(
-                data.latestSMA7.isGreen ? 'text-emerald-700' : 'text-rose-700'
+                data.latestSMA7.isGreen
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-700 dark:text-rose-400'
               )}
             >
               M7:{formatPrice(data.latestSMA7.value, category)}
@@ -932,7 +934,9 @@ export const ATSChart: React.FC<ATSChartProps> = ({
           {data.latestSMA20 && (
             <span
               className={cn(
-                data.latestSMA20.isGreen ? 'text-emerald-700' : 'text-rose-700'
+                data.latestSMA20.isGreen
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-700 dark:text-rose-400'
               )}
             >
               M20:{formatPrice(data.latestSMA20.value, category)}

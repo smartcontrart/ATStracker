@@ -1,8 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Moon, RotateCcw, Sun } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChartsView } from '@/components/charts/ChartsView';
+import { KonamiYoloOverlay } from '@/components/easter-egg/KonamiYoloOverlay';
+import { YoloFallingKnifeButton } from '@/components/easter-egg/YoloFallingKnifeModal';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ScreenerView } from '@/components/screener/ScreenerView';
 import { compareScreenerResults } from '@/lib/atsScreener';
@@ -16,6 +20,8 @@ export const ATSDashboard: React.FC = () => {
   const searchParams = useSearchParams();
 
   const {
+    theme,
+    toggleTheme,
     activeView,
     activeCategory,
     setActiveView,
@@ -30,6 +36,43 @@ export const ATSDashboard: React.FC = () => {
     appendScreenerBatch,
     finishCategoryScan,
   } = useATSStore();
+
+  const [gravityFlipped, setGravityFlipped] = useState(false);
+  const [flipOriginY, setFlipOriginY] = useState<string>('50vh');
+
+  const handleToggleGravityFlip = useCallback(() => {
+    setGravityFlipped((prev) => {
+      if (!prev && typeof window !== 'undefined') {
+        const viewportCenterY = Math.round(
+          window.scrollY + window.innerHeight / 2
+        );
+        setFlipOriginY(`${viewportCenterY}px`);
+      }
+      return !prev;
+    });
+  }, []);
+
+  // Press Escape to restore gravity if flipped 180°
+  useEffect(() => {
+    if (!gravityFlipped) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setGravityFlipped(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gravityFlipped]);
+
+  // Apply persisted Dark / Day theme class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [theme]);
 
   // Synchronize deep-link URL query parameters (?view=charts&symbol=AAPL&category=stocks) into Zustand
   useEffect(() => {
@@ -180,27 +223,126 @@ export const ATSDashboard: React.FC = () => {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
-      <Sidebar
-        onNavigateView={handleNavigateView}
-        onSelectAsset={handleSelectCandidate}
-        onSwitchCategory={handleSwitchCategory}
-      />
+    <>
+      <KonamiYoloOverlay />
 
-      <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
-        {activeView === 'screener' ? (
-          <ScreenerView
-            onSelectCandidate={handleSelectCandidate}
-            onSwitchCategory={handleSwitchCategory}
-          />
-        ) : (
-          <ChartsView
-            onBackToScreener={() => handleNavigateView('screener')}
-            onChangeTicker={handleSelectCandidate}
-            onSwitchCategory={handleSwitchCategory}
-          />
+      <div
+        style={{
+          transformOrigin: `50% ${flipOriginY}`,
+          transform: gravityFlipped ? 'rotate(180deg)' : 'rotate(0deg)',
+        }}
+        className="flex min-h-screen flex-col text-slate-900 dark:text-zinc-100 lg:flex-row transition-transform duration-700 ease-in-out"
+      >
+        <Sidebar
+          onNavigateView={handleNavigateView}
+          onSelectAsset={handleSelectCandidate}
+          onSwitchCategory={handleSwitchCategory}
+          gravityFlipped={gravityFlipped}
+          onToggleGravityFlip={handleToggleGravityFlip}
+        />
+
+      <div className="flex flex-1 flex-col min-w-0">
+        {/* Bloomberg-meets-Degen Terminal Status Bar + YOLO + Dark/Day Switch */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-1.5 font-mono text-[10px] tracking-wider text-slate-500 dark:border-zinc-800/90 dark:bg-[#080a0f]/95 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
+              LIVE TAPE
+            </span>
+            <span className="text-slate-300 dark:text-zinc-700">|</span>
+            <span className="font-black text-amber-600 dark:text-amber-400">
+              SmartBerg
+            </span>
+            <span className="hidden sm:inline text-slate-300 dark:text-zinc-700">
+              //
+            </span>
+            <span className="hidden sm:inline text-slate-600 dark:text-zinc-400">
+              Providing wrong non-financial advice since 2026
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="hidden xl:inline text-slate-500 dark:text-zinc-500">
+              <span className="rounded border border-amber-400/60 bg-amber-50 px-1 py-0.5 text-amber-800 font-bold dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+                ⌘K &lt;GO&gt;
+              </span>{' '}
+              SNIPE
+            </span>
+
+            {/* Pure Falling Knife YOLO Button */}
+            <YoloFallingKnifeButton onSelectAsset={handleSelectCandidate} />
+
+            {/* Dark / Day Theme Switch */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                theme === 'dark'
+                  ? 'Switch to Day Theme'
+                  : 'Switch to Dark Degen Theme'
+              }
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-800 transition-colors hover:border-amber-500 hover:bg-amber-50 dark:border-zinc-700 dark:bg-[#111622] dark:text-amber-300 dark:hover:border-amber-400 dark:hover:bg-amber-500/10"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3 w-3 text-amber-400" />
+                  <span>Day Theme</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3 w-3 text-indigo-600" />
+                  <span>Dark Theme</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
+          {activeView === 'screener' ? (
+            <ScreenerView
+              onSelectCandidate={handleSelectCandidate}
+              onSwitchCategory={handleSwitchCategory}
+            />
+          ) : (
+            <ChartsView
+              onBackToScreener={() => handleNavigateView('screener')}
+              onChangeTicker={handleSelectCandidate}
+            />
+          )}
+        </main>
+      </div>
+      </div>
+
+      {/* Right-Side-Up Floating Toast When Gravity Is Flipped 180° */}
+      {gravityFlipped &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            style={{ zIndex: 99990 }}
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 flex flex-wrap items-center gap-3 rounded-xl border-2 border-amber-400 bg-[#0b0e14]/95 px-4 py-2.5 font-mono text-xs text-zinc-100 shadow-[0_0_32px_rgba(245,158,11,0.4)] backdrop-blur-md"
+          >
+            <span className="text-base leading-none">🙃</span>
+            <div>
+              <span className="font-black text-amber-400">
+                FIXED YOUR PORTFOLIO
+              </span>
+              <span className="mx-1.5 text-zinc-500">—</span>
+              <span className="font-semibold text-emerald-400">
+                Stonks only go up now.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGravityFlipped(false)}
+              className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-black text-black transition-colors hover:bg-amber-400"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Flip Back (Esc)
+            </button>
+          </div>,
+          document.body
         )}
-      </main>
-    </div>
+    </>
   );
 };

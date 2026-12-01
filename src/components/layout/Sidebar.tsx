@@ -14,12 +14,14 @@ interface SidebarProps {
   onNavigateView: (view: ActiveDashboardView) => void;
   onSelectAsset: (symbol: string, category: AssetCategory) => void;
   onSwitchCategory: (category: AssetCategory) => void;
+  gravityFlipped: boolean;
+  onToggleGravityFlip: () => void;
 }
 
 const CATEGORY_HIT_TITLES: Record<AssetCategory, string> = {
-  stocks: 'Top Stock Setups',
-  crypto: 'Top Crypto Setups',
-  forex: 'Top FX Setups',
+  stocks: 'Hottest Stonk Plays',
+  crypto: 'Hottest Shitcoin Plays',
+  forex: 'Hottest Fiat Plays',
 };
 
 function shortStateTag(
@@ -48,6 +50,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigateView,
   onSelectAsset,
   onSwitchCategory,
+  gravityFlipped,
+  onToggleGravityFlip,
 }) => {
   const {
     activeView,
@@ -173,29 +177,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ]);
 
   return (
-    <aside className="flex w-full flex-col border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-screen lg:w-64 xl:w-72 lg:shrink-0 lg:border-b-0 lg:border-r">
-      {/* Brand Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4">
+    <aside className="flex w-full flex-col border-b border-slate-200 bg-white text-slate-900 dark:border-zinc-800/90 dark:bg-[#080a10] dark:text-zinc-100 lg:sticky lg:top-0 lg:h-screen lg:w-64 xl:w-72 lg:shrink-0 lg:border-b-0 lg:border-r">
+      {/* SMARTBERG Brand Header */}
+      <div className="sb-scanline flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-amber-50 via-white to-slate-50 px-4 py-4 dark:border-zinc-800/90 dark:from-[#0e121b] dark:via-[#0b0e14] dark:to-[#120f08]">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">
-            <Zap className="h-5 w-5" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 border border-amber-400 text-amber-700 shadow-sm dark:bg-amber-500/15 dark:border-amber-500/60 dark:text-amber-400 dark:shadow-[0_0_16px_rgba(245,158,11,0.28)]">
+            <Zap className="h-5 w-5 fill-amber-400/20" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-sm font-bold tracking-wider text-slate-900">
-                ATS ENGINE
+              <span className="font-mono text-base font-black tracking-wide text-slate-950 dark:text-white">
+                Smart<span className="text-amber-600 dark:text-amber-400">Berg</span>
               </span>
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
-                STATE
-              </span>
+              <button
+                type="button"
+                onClick={onToggleGravityFlip}
+                title={
+                  gravityFlipped
+                    ? 'Click (or press Esc) to restore gravity'
+                    : 'Click to flip gravity 180° — stonks only go up'
+                }
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider transition-all hover:scale-105 active:scale-95 cursor-pointer',
+                  gravityFlipped
+                    ? 'bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.6)] animate-pulse'
+                    : 'bg-amber-500 text-black shadow-sm hover:bg-amber-400 dark:shadow-[0_0_10px_rgba(245,158,11,0.45)]'
+                )}
+              >
+                {gravityFlipped ? '🙃 180°' : 'DEGEN'}
+              </button>
             </div>
-            <p className="text-[11px] text-slate-500">Action Trading System</p>
+            <p className="font-mono text-[9px] tracking-tight text-slate-500 dark:text-zinc-400">
+              Wrong non-financial advice since 2026
+            </p>
           </div>
         </div>
       </div>
 
       {/* Always-Visible 1-Click Market Toggle (Stocks | Crypto | FX) + Lookup */}
-      <div className="border-b border-slate-200 px-3 py-2.5 space-y-2 bg-slate-50/50">
+      <div className="border-b border-slate-200 px-3 py-2.5 space-y-2 bg-slate-50/70 dark:border-zinc-800/90 dark:bg-[#0b0e16]">
         <MarketToggle
           value={activeCategory}
           onChange={onSwitchCategory}
@@ -207,28 +227,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Primary View Navigation */}
       <nav className="p-3 space-y-1.5">
-        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-          Workspace Views
+        <p className="px-2 pb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-zinc-500">
+          Terminal Decks
         </p>
 
         <button
           type="button"
           onClick={() => onNavigateView('screener')}
           className={cn(
-            'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all border',
+            'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-mono transition-all border',
             activeView === 'screener'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 shadow-sm font-semibold'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent'
+              ? 'bg-amber-50 text-amber-900 border-amber-400 shadow-sm font-bold dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/60 dark:shadow-[0_0_14px_rgba(245,158,11,0.15)]'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 border-transparent font-medium dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
           )}
         >
           <span className="flex items-center gap-2.5">
             <Radar className="h-4 w-4" />
-            <span>ATS State Screener</span>
+            <span>Smartberg Screener</span>
           </span>
           {totalActiveSetups > 0 && (
             <Badge
               variant="support"
-              className="px-1.5 py-0 text-[10px] font-mono"
+              className="px-1.5 py-0 text-[10px] font-mono font-extrabold"
             >
               {totalActiveSetups}
             </Badge>
@@ -239,20 +259,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => onNavigateView('charts')}
           className={cn(
-            'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all border',
+            'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-mono transition-all border',
             activeView === 'charts'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 shadow-sm font-semibold'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent'
+              ? 'bg-amber-50 text-amber-900 border-amber-400 shadow-sm font-bold dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/60 dark:shadow-[0_0_14px_rgba(245,158,11,0.15)]'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 border-transparent font-medium dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
           )}
         >
           <span className="flex items-center gap-2.5">
             <BarChart3 className="h-4 w-4" />
-            <span>6-Pane ATS Charts</span>
+            <span>6-Pane Terminal</span>
           </span>
-          <span className="flex items-center gap-1 font-mono text-[11px] text-slate-700">
+          <span className="flex items-center gap-1 font-mono text-[11px] text-slate-700 dark:text-zinc-200">
             <span>{selectedAsset.symbol.replace(/=X$/, '')}</span>
             {selectedAssetState && (
-              <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] text-slate-800 font-bold">
+              <span className="rounded border border-slate-200 bg-slate-100 px-1 py-0.5 text-[9px] text-amber-700 font-bold dark:border-zinc-700 dark:bg-zinc-900 dark:text-amber-300">
                 {selectedAssetState}
               </span>
             )}
@@ -261,37 +281,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Ranked Active Setups List */}
-      <div className="hidden lg:flex lg:flex-1 lg:flex-col border-t border-slate-200 p-3 overflow-y-auto">
+      <div className="hidden lg:flex lg:flex-1 lg:flex-col border-t border-slate-200 dark:border-zinc-800/90 p-3 overflow-y-auto">
         <div className="flex items-center justify-between px-2 pb-1.5">
-          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-            <Compass className="h-3 w-3 text-emerald-600" />
+          <span className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400/90">
+            <Compass className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
             {CATEGORY_HIT_TITLES[activeCategory]}
           </span>
-          <span className="text-[10px] font-mono text-slate-400">State</span>
+          <span className="text-[10px] font-mono uppercase text-slate-400 dark:text-zinc-500">
+            Signal
+          </span>
         </div>
 
         {/* Compact Step 1 / Step 2 Filter Bar */}
-        <div className="mb-2 flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+        <div className="mb-2 flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#0d111a]">
           <button
             type="button"
             onClick={() => setStateFilter('ALL')}
             className={cn(
-              'flex-1 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors',
+              'flex-1 rounded px-1.5 py-1 text-[10px] font-mono font-bold transition-colors',
               activeStateFilter === 'ALL'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
+                : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
             )}
           >
-            All
+            ALL
           </button>
           <button
             type="button"
             onClick={handleToggleStep1}
             className={cn(
-              'flex-1 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors font-mono',
+              'flex-1 rounded px-1.5 py-1 text-[10px] font-bold transition-colors font-mono',
               step1On
-                ? 'bg-amber-500 text-white shadow-sm'
-                : 'bg-white/70 text-slate-700 hover:bg-white'
+                ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
             )}
           >
             {step1On ? '✓' : ''}S1 ({categoryStepCounts.s1})
@@ -300,10 +322,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={handleToggleStep2}
             className={cn(
-              'flex-1 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors font-mono',
+              'flex-1 rounded px-1.5 py-1 text-[10px] font-bold transition-colors font-mono',
               step2On
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-white/70 text-slate-700 hover:bg-white'
+                ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
             )}
           >
             {step2On ? '✓' : ''}S2 ({categoryStepCounts.s2})
@@ -312,8 +334,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="space-y-1">
           {sidebarItems.length === 0 && screenerResults[activeCategory].length > 0 && (
-            <div className="px-2 py-4 text-center text-[11px] text-slate-400">
-              No setups match this step filter.
+            <div className="px-2 py-4 text-center font-mono text-[11px] text-slate-400 dark:text-zinc-500">
+              No plays match this step filter.
             </div>
           )}
           {sidebarItems.map((item, idx) => {
@@ -325,13 +347,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             const badgeClass =
               item.atsState === 'STEP 2: REVERSAL CONFIRMED'
                 ? item.direction === 'SHORT'
-                  ? 'border-rose-300 bg-rose-50 text-rose-800'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-300'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300'
                 : item.atsState === 'STEP 1: THE WALL'
-                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-300'
                 : item.atsState === 'INVALIDATED'
-                ? 'border-rose-200 bg-rose-50/50 text-rose-600 line-through'
-                : 'border-slate-200 bg-slate-100 text-slate-500';
+                ? 'border-rose-200 bg-rose-50/50 text-rose-600 line-through dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400'
+                : 'border-slate-200 bg-slate-100 text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500';
 
             return (
               <button
@@ -346,25 +368,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className={cn(
                   'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-mono transition-colors border',
                   isCurrent
-                    ? 'border-emerald-400 bg-emerald-50/70 text-slate-950 font-bold'
-                    : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+                    ? 'border-amber-500 bg-amber-50 text-slate-950 font-bold shadow-sm dark:border-amber-400/80 dark:bg-amber-500/20 dark:text-amber-100 dark:shadow-[0_0_12px_rgba(245,158,11,0.18)]'
+                    : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-zinc-300 dark:hover:bg-zinc-800/70 dark:hover:text-white'
                 )}
               >
                 <span className="flex items-center gap-1.5 truncate">
-                  <span className="w-4 text-[10px] text-slate-400 text-right">
+                  <span className="w-4 text-[10px] text-slate-400 dark:text-zinc-500 text-right">
                     {idx + 1}.
                   </span>
                   {item.direction === 'LONG' &&
                     (item.atsState === 'STEP 1: THE WALL' ||
                       item.atsState === 'STEP 2: REVERSAL CONFIRMED') && (
-                      <span className="rounded bg-emerald-100 px-1 text-[9px] font-bold text-emerald-800">
+                      <span className="rounded bg-emerald-100 border border-emerald-300 px-1 text-[9px] font-black text-emerald-800 dark:bg-emerald-500/20 dark:border-emerald-500/40 dark:text-emerald-300">
                         B
                       </span>
                     )}
                   {item.direction === 'SHORT' &&
                     (item.atsState === 'STEP 1: THE WALL' ||
                       item.atsState === 'STEP 2: REVERSAL CONFIRMED') && (
-                      <span className="rounded bg-rose-100 px-1 text-[9px] font-bold text-rose-800">
+                      <span className="rounded bg-rose-100 border border-rose-300 px-1 text-[9px] font-black text-rose-800 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300">
                         S
                       </span>
                     )}
@@ -387,9 +409,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
                   </span>
                 ) : screenerLoading[activeCategory] ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-slate-400 shrink-0" />
+                  <Loader2 className="h-3 w-3 animate-spin text-amber-500 dark:text-amber-400 shrink-0" />
                 ) : (
-                  <span className="text-[10px] text-slate-400">—</span>
+                  <span className="text-[10px] text-slate-400 dark:text-zinc-600">
+                    —
+                  </span>
                 )}
               </button>
             );
@@ -398,18 +422,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Footer Info */}
-      <div className="hidden lg:block border-t border-slate-200 px-4 py-3 text-[11px] text-slate-500">
+      <div className="hidden lg:block border-t border-slate-200 bg-slate-50 px-4 py-3 font-mono text-[10px] text-slate-500 dark:border-zinc-800/90 dark:bg-[#06080d] dark:text-zinc-500">
         <div className="flex items-center justify-between">
-          <span>Horizons</span>
-          <span className="font-mono text-slate-700 font-medium">
+          <span className="uppercase">Horizons</span>
+          <span className="text-slate-700 dark:text-zinc-300 font-semibold">
             D · W · M / 12M · 6M · 3M
           </span>
         </div>
         <div className="mt-1 flex items-center justify-between">
-          <span>Colors</span>
-          <span className="font-mono text-slate-700 font-medium">
+          <span className="uppercase">Matrix</span>
+          <span className="text-amber-600 dark:text-amber-400 font-semibold">
             Jack G/R · Oggy Blue
           </span>
+        </div>
+        <div className="mt-1.5 border-t border-slate-200 pt-1.5 text-[9px] text-slate-400 dark:border-zinc-800/80 dark:text-zinc-500">
+          SmartBerg · 0% Alpha Guaranteed
         </div>
       </div>
     </aside>

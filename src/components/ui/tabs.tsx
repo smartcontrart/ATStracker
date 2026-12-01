@@ -39,7 +39,7 @@ export function TabsList({
     <div
       role="tablist"
       className={cn(
-        'inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 p-1 text-slate-600',
+        'inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 p-1 text-slate-600 dark:border-zinc-800 dark:bg-[#080a0f] dark:text-zinc-400',
         className
       )}
       {...props}
@@ -68,10 +68,10 @@ export function TabsTrigger({
       aria-selected={isActive}
       onClick={() => ctx?.onValueChange(value)}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-all focus-visible:outline-none',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 font-mono text-xs font-bold transition-all focus-visible:outline-none',
         isActive
-          ? 'bg-white text-emerald-700 border border-slate-200 shadow-sm'
-          : 'text-slate-600 hover:text-slate-900 border border-transparent',
+          ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+          : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 border border-transparent',
         className
       )}
       {...props}

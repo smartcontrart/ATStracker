@@ -7,6 +7,7 @@ import { compareScreenerResults, type ScreenerSortKey } from '@/lib/atsScreener'
 import type { AssetCategory, ScreenerResult } from '@/types/ats';
 
 export type ActiveDashboardView = 'screener' | 'charts';
+export type ThemeMode = 'dark' | 'light';
 export type DirectionFilter = 'ALL' | 'LONG' | 'SHORT';
 export type StockIndexFilter = 'sp500' | 'stoxx600' | 'russell2000';
 export type AtsStateFilter =
@@ -125,6 +126,7 @@ type BooleanPreferenceKey = Exclude<
 >;
 
 interface ATSStoreState {
+  theme: ThemeMode;
   watchlists: Record<AssetCategory, string[]>;
   universePreset: Record<AssetCategory, string>;
   activeView: ActiveDashboardView;
@@ -147,6 +149,8 @@ interface ATSStoreState {
   getActiveSymbolsForCategory: (category: AssetCategory) => string[];
   getPresetCount: (category: AssetCategory, presetId: string) => number | null;
 
+  setTheme: (theme: ThemeMode) => void;
+  toggleTheme: () => void;
   setActiveView: (view: ActiveDashboardView) => void;
   setActiveCategory: (category: AssetCategory) => void;
   setUniversePreset: (category: AssetCategory, presetId: string) => void;
@@ -182,6 +186,7 @@ interface ATSStoreState {
 export const useATSStore = create<ATSStoreState>()(
   persist(
     (set, get) => ({
+      theme: 'dark',
       watchlists: DEFAULT_WATCHLISTS,
       universePreset: {
         stocks: 'all_combined',
@@ -300,6 +305,13 @@ export const useATSStore = create<ATSStoreState>()(
         );
         return presetObj?.tickers ? presetObj.tickers.length : null;
       },
+
+      setTheme: (theme) => set({ theme }),
+
+      toggleTheme: () =>
+        set((state) => ({
+          theme: state.theme === 'dark' ? 'light' : 'dark',
+        })),
 
       setActiveView: (view) => set({ activeView: view }),
 
@@ -627,6 +639,7 @@ export const useATSStore = create<ATSStoreState>()(
       name: 'ats-mtf-screener-storage-v4',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
+        theme: state.theme,
         watchlists: state.watchlists,
         universePreset: state.universePreset,
         activeView: state.activeView,

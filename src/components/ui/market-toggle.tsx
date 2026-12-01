@@ -18,9 +18,9 @@ const MARKET_OPTIONS: Array<{
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'stocks', label: 'Stocks', Icon: BarChart2 },
-  { id: 'crypto', label: 'Crypto', Icon: Coins },
-  { id: 'forex', label: 'FX', Icon: DollarSign },
+  { id: 'stocks', label: 'Stonks', Icon: BarChart2 },
+  { id: 'crypto', label: 'Shitcoins', Icon: Coins },
+  { id: 'forex', label: 'Fiat', Icon: DollarSign },
 ];
 
 export const MarketToggle: React.FC<MarketToggleProps> = ({
@@ -35,7 +35,7 @@ export const MarketToggle: React.FC<MarketToggleProps> = ({
       role="group"
       aria-label="Switch Asset Class"
       className={cn(
-        'inline-grid grid-cols-3 rounded-xl border border-slate-200 bg-slate-100 p-1',
+        'inline-grid grid-cols-[1fr_1.3fr_0.8fr] rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-zinc-800 dark:bg-[#080a0f]',
         fullWidth && 'w-full',
         className
       )}
@@ -48,16 +48,21 @@ export const MarketToggle: React.FC<MarketToggleProps> = ({
             type="button"
             onClick={() => onChange(id)}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all',
+              'inline-flex items-center justify-center whitespace-nowrap rounded-md font-mono font-bold uppercase tracking-wide transition-all',
               size === 'sm'
-                ? 'px-2.5 py-1.5 text-xs'
-                : 'px-3.5 py-1.5 text-xs sm:text-sm',
+                ? 'gap-1 px-1.5 py-1.5 text-[10px]'
+                : 'gap-1.5 px-3 py-1.5 text-xs',
               isActive
-                ? 'bg-white text-emerald-700 shadow-sm ring-1 ring-slate-200 font-bold'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60'
             )}
           >
-            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <Icon
+              className={cn(
+                'shrink-0',
+                size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5'
+              )}
+            />
             <span>{label}</span>
           </button>
         );
