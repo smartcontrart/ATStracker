@@ -37,11 +37,16 @@ import {
   UNIQUE_SP500_TICKERS,
   UNIVERSE_PRESETS,
 } from '@/lib/assetUniverses';
-import { compareScreenerResults, type ScreenerSortKey } from '@/lib/atsScreener';
+import {
+  compareScreenerResults,
+  getSetupStepNumber,
+  isAnyStepState,
+  type ScreenerSortKey,
+} from '@/lib/atsScreener';
 import { cn, formatPrice } from '@/lib/utils';
 import {
-  type AtsStateFilter,
   type DirectionFilter,
+  type StepNumber,
   type StockIndexFilter,
   useATSStore,
 } from '@/store/useATSStore';
@@ -50,6 +55,7 @@ import {
   type AssetCategory,
   type AtsState,
   type ScreenerResult,
+  type Timeframe,
 } from '@/types/ats';
 
 interface ScreenerViewProps {
@@ -70,19 +76,31 @@ function getStateBadgeStyle(
   state: AtsState,
   setupSide: 'BUY' | 'SELL' | 'NONE'
 ): {
-  variant: 'support' | 'resistance' | 'amber' | 'outline';
+  variant: 'support' | 'resistance' | 'amber' | 'sky' | 'outline' | 'default';
   subLabel: string;
 } {
   if (state === 'STEP 2: REVERSAL CONFIRMED') {
     return {
       variant: setupSide === 'SELL' ? 'resistance' : 'support',
-      subLabel: 'CONSERVATIVE • PHASE 3',
+      subLabel: 'CONSERVATIVE • STEP 2',
     };
   }
   if (state === 'STEP 1: THE WALL') {
     return {
       variant: 'amber',
-      subLabel: 'AGGRESSIVE • PHASE 2',
+      subLabel: 'AGGRESSIVE • STEP 1',
+    };
+  }
+  if (state === 'STEP 3: TP1 (M7) HIT') {
+    return {
+      variant: 'sky',
+      subLabel: 'TP1 M7 HIT • STEP 3',
+    };
+  }
+  if (state === 'STEP 4: TP2 (M20) HIT') {
+    return {
+      variant: 'default',
+      subLabel: 'TP2 M20 HIT • STEP 4',
     };
   }
   if (state === 'INVALIDATED') {
@@ -96,6 +114,9 @@ function getStateBadgeStyle(
     subLabel: 'GATEKEEPER FILTERED',
   };
 }
+
+const TRIGGER_TF_OPTIONS: readonly Timeframe[] = ['D', 'W', 'M', '3M', '6M'] as const;
+const HTF_WALL_TF_OPTIONS: readonly Timeframe[] = ['W', 'M', '3M', '6M', '12M'] as const;
 
 export const ScreenerView: React.FC<ScreenerViewProps> = ({
   onSelectCandidate,
@@ -124,7 +145,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     finishCategoryScan,
     uiPreferences,
     setDirectionFilter,
-    setStateFilter,
+    toggleStepFilter,
+    clearStepFilters,
+    toggleTimeframeFilter,
+    clearTimeframeFilters,
+    setTimeframeFilterScope,
     setSortBy,
     toggleIndexFilter,
     clearIndexFilters,
@@ -362,7 +387,15 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const scannedTimestamp = lastScannedAt[activeCategory];
 
   const activeSort: ScreenerSortKey = uiPreferences.sortBy || 'STATE';
-  const activeStateFilter: AtsStateFilter = uiPreferences.stateFilter || 'ALL';
+  const activeStepFilters: StepNumber[] = useMemo(
+    () => uiPreferences.stepFilters ?? [],
+    [uiPreferences.stepFilters]
+  );
+  const activeTimeframeFilters: Timeframe[] = useMemo(
+    () => uiPreferences.timeframeFilters ?? [],
+    [uiPreferences.timeframeFilters]
+  );
+  const timeframeScope = uiPreferences.timeframeFilterScope ?? 'TRIGGER';
   const activeIndexFilters: StockIndexFilter[] = useMemo(
     () => uiPreferences.indexFilters ?? [],
     [uiPreferences.indexFilters]
@@ -408,10 +441,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     const counts = { sp500: 0, stoxx600: 0, russell2000: 0 };
     if (activeCategory !== 'stocks') return counts;
     for (const r of rows) {
-      const isAct =
-        r.atsState === 'STEP 1: THE WALL' ||
-        r.atsState === 'STEP 2: REVERSAL CONFIRMED';
-      if (!isAct) continue;
+      if (!isAnyStepState(r.atsState)) continue;
       if (
         indexMembershipSets.sp500.has(r.symbol) ||
         indexMembershipSets.sp500.has(r.displaySymbol)
@@ -434,56 +464,90 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     return counts;
   }, [activeCategory, indexMembershipSets, rows]);
 
-  // Independent Step 1 & Step 2 toggle handlers mapped cleanly to AtsStateFilter
-  const step1Selected =
-    activeStateFilter === 'STEP1' || activeStateFilter === 'ACTIVE';
-  const step2Selected =
-    activeStateFilter === 'STEP2' || activeStateFilter === 'ACTIVE';
-
-  const handleToggleStep1 = () => {
-    if (step1Selected && step2Selected) setStateFilter('STEP2');
-    else if (step1Selected && !step2Selected) setStateFilter('ALL');
-    else if (!step1Selected && step2Selected) setStateFilter('ACTIVE');
-    else setStateFilter('STEP1');
-  };
-
-  const handleToggleStep2 = () => {
-    if (step2Selected && step1Selected) setStateFilter('STEP1');
-    else if (step2Selected && !step1Selected) setStateFilter('ALL');
-    else if (!step2Selected && step1Selected) setStateFilter('ACTIVE');
-    else setStateFilter('STEP2');
-  };
-
-  const step2Count = useMemo(
-    () =>
-      rows.filter(
-        (r) =>
-          matchesIndexFilter(r) && r.atsState === 'STEP 2: REVERSAL CONFIRMED'
-      ).length,
-    [matchesIndexFilter, rows]
+  const matchesTimeframeFilter = useCallback(
+    (r: ScreenerResult): boolean => {
+      if (activeTimeframeFilters.length === 0) return true;
+      if (!isAnyStepState(r.atsState)) return false;
+      if (timeframeScope === 'TRIGGER') {
+        return (
+          r.bbExitTimeframe !== null &&
+          activeTimeframeFilters.includes(r.bbExitTimeframe)
+        );
+      }
+      // HTF Wall scope: matches if highestHtfTimeframe or any matched HTF level is on one of the selected timeframes
+      if (
+        r.highestHtfTimeframe &&
+        activeTimeframeFilters.includes(r.highestHtfTimeframe)
+      ) {
+        return true;
+      }
+      return (r.matchedHtfLevels || []).some((m) =>
+        activeTimeframeFilters.includes(m.timeframe)
+      );
+    },
+    [activeTimeframeFilters, timeframeScope]
   );
-  const step1Count = useMemo(
-    () =>
-      rows.filter(
-        (r) => matchesIndexFilter(r) && r.atsState === 'STEP 1: THE WALL'
-      ).length,
-    [matchesIndexFilter, rows]
-  );
+
+  // Step 1 / 2 / 3 / 4 counts respecting Index + Timeframe filters
+  const stepCounts = useMemo(() => {
+    const counts = { s1: 0, s2: 0, s3: 0, s4: 0 };
+    for (const r of rows) {
+      if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === 1) counts.s1++;
+      else if (step === 2) counts.s2++;
+      else if (step === 3) counts.s3++;
+      else if (step === 4) counts.s4++;
+    }
+    return counts;
+  }, [matchesIndexFilter, matchesTimeframeFilter, rows]);
+
+  const step1Count = stepCounts.s1;
+  const step2Count = stepCounts.s2;
+  const step3Count = stepCounts.s3;
+  const step4Count = stepCounts.s4;
+
+  // Timeframe active counts respecting Index + Step filters
+  const timeframeCounts = useMemo(() => {
+    const counts: Record<Timeframe, number> = {
+      D: 0,
+      W: 0,
+      M: 0,
+      '3M': 0,
+      '6M': 0,
+      '12M': 0,
+    };
+    for (const r of rows) {
+      if (!matchesIndexFilter(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      if (timeframeScope === 'TRIGGER') {
+        if (r.bbExitTimeframe) counts[r.bbExitTimeframe]++;
+      } else {
+        const tfs = new Set<Timeframe>();
+        if (r.highestHtfTimeframe) tfs.add(r.highestHtfTimeframe);
+        for (const m of r.matchedHtfLevels || []) tfs.add(m.timeframe);
+        for (const tf of tfs) counts[tf]++;
+      }
+    }
+    return counts;
+  }, [activeStepFilters, matchesIndexFilter, rows, timeframeScope]);
+
   const activeBuySellCounts = useMemo(() => {
     let buy = 0;
     let sell = 0;
     for (const r of rows) {
-      if (!matchesIndexFilter(r)) continue;
-      if (
-        r.atsState === 'STEP 1: THE WALL' ||
-        r.atsState === 'STEP 2: REVERSAL CONFIRMED'
-      ) {
+      if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
+      if (isAnyStepState(r.atsState)) {
         if (r.setupSide === 'BUY') buy++;
         else if (r.setupSide === 'SELL') sell++;
       }
     }
     return { buy, sell };
-  }, [matchesIndexFilter, rows]);
+  }, [matchesIndexFilter, matchesTimeframeFilter, rows]);
 
   const sortedRows = useMemo(
     () => [...rows].sort((a, b) => compareScreenerResults(a, b, activeSort)),
@@ -494,20 +558,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     const query = tableSearch.trim().toUpperCase();
     return sortedRows.filter((r) => {
       if (!matchesIndexFilter(r)) return false;
+      if (!matchesTimeframeFilter(r)) return false;
 
-      if (activeStateFilter === 'ACTIVE') {
-        if (
-          r.atsState !== 'STEP 1: THE WALL' &&
-          r.atsState !== 'STEP 2: REVERSAL CONFIRMED'
-        ) {
+      if (activeStepFilters.length > 0) {
+        const step = getSetupStepNumber(r.atsState);
+        if (step === null || !activeStepFilters.includes(step)) {
           return false;
         }
-      } else if (activeStateFilter === 'STEP2') {
-        if (r.atsState !== 'STEP 2: REVERSAL CONFIRMED') return false;
-      } else if (activeStateFilter === 'STEP1') {
-        if (r.atsState !== 'STEP 1: THE WALL') return false;
-      } else if (activeStateFilter === 'INVALIDATED') {
-        if (r.atsState !== 'INVALIDATED') return false;
       }
 
       if (
@@ -541,22 +598,16 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       return true;
     });
   }, [
-    activeStateFilter,
+    activeStepFilters,
     matchesIndexFilter,
+    matchesTimeframeFilter,
     sortedRows,
     tableSearch,
     uiPreferences.directionFilter,
   ]);
 
   const topActiveSetups = useMemo(
-    () =>
-      filteredRows
-        .filter(
-          (r) =>
-            r.atsState === 'STEP 2: REVERSAL CONFIRMED' ||
-            r.atsState === 'STEP 1: THE WALL'
-        )
-        .slice(0, 6),
+    () => filteredRows.filter((r) => isAnyStepState(r.atsState)).slice(0, 6),
     [filteredRows]
   );
 
@@ -623,8 +674,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
               Conviction Score (0–100)
             </span>
-            : Timeframes (30) + S/R Count (30) + Earliness/Didi (20) + BB
-            Divergence (20).
+            : Timeframes (25) + S/R Count (25) + S/R Closeness (20) + Didi (15)
+            + BB Divergence (15).
           </p>
         </div>
 
@@ -983,67 +1034,162 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               </div>
             )}
 
-            {/* Dedicated Step 1 & Step 2 Independent Toggles */}
+            {/* Dedicated Step 1, Step 2, Step 3 & Step 4 Multi-Select Toggles */}
             <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
               <span className="px-2 font-mono text-[11px] font-bold uppercase text-slate-500 dark:text-zinc-500">
-                Setup:
+                Steps:
               </span>
               <button
                 type="button"
-                onClick={() => setStateFilter('ALL')}
+                onClick={() => clearStepFilters()}
                 className={cn(
                   'rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
-                  activeStateFilter === 'ALL'
+                  activeStepFilters.length === 0
                     ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
                     : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                 )}
               >
                 All
               </button>
+              {(
+                [
+                  {
+                    step: 1 as StepNumber,
+                    label: 'S1',
+                    title: 'Step 1: The Wall (Aggressive BB exit into HTF S/R)',
+                    count: step1Count,
+                    onClass:
+                      'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_12px_rgba(245,158,11,0.35)]',
+                    countOffClass:
+                      'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
+                    countOnClass: 'bg-black/20 text-black',
+                  },
+                  {
+                    step: 2 as StepNumber,
+                    label: 'S2',
+                    title: 'Step 2: Reversal Confirmed (Opposite BB hooked inward, TP1 open)',
+                    count: step2Count,
+                    onClass:
+                      'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_12px_rgba(52,211,153,0.35)]',
+                    countOffClass:
+                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
+                    countOnClass:
+                      'bg-emerald-800/60 text-white dark:bg-black/25 dark:text-black',
+                  },
+                  {
+                    step: 3 as StepNumber,
+                    label: 'S3',
+                    title: 'Step 3: TP1 (M7 / Bille 1) Hit on trigger timeframe',
+                    count: step3Count,
+                    onClass:
+                      'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_12px_rgba(34,211,238,0.35)]',
+                    countOffClass:
+                      'bg-sky-100 text-sky-800 dark:bg-cyan-500/20 dark:text-cyan-300',
+                    countOnClass:
+                      'bg-sky-800/60 text-white dark:bg-black/25 dark:text-black',
+                  },
+                  {
+                    step: 4 as StepNumber,
+                    label: 'S4',
+                    title: 'Step 4: TP2 (M20 / Bille 2) Hit on trigger timeframe',
+                    count: step4Count,
+                    onClass:
+                      'bg-violet-600 text-white shadow-sm dark:bg-violet-400 dark:text-black dark:shadow-[0_0_12px_rgba(167,139,250,0.35)]',
+                    countOffClass:
+                      'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300',
+                    countOnClass:
+                      'bg-violet-800/60 text-white dark:bg-black/25 dark:text-black',
+                  },
+                ]
+              ).map((opt) => {
+                const isOn = activeStepFilters.includes(opt.step);
+                return (
+                  <button
+                    key={opt.step}
+                    type="button"
+                    title={opt.title}
+                    onClick={() => toggleStepFilter(opt.step)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                      isOn
+                        ? opt.onClass
+                        : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
+                    )}
+                  >
+                    <span>
+                      {isOn ? '✓ ' : ''}
+                      {opt.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded px-1 font-mono text-[10px] font-extrabold',
+                        isOn ? opt.countOnClass : opt.countOffClass
+                      )}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Timeframe Filter (BB Exit Trigger TF or Backing HTF Wall) */}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
               <button
                 type="button"
-                onClick={handleToggleStep1}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-bold transition-colors',
-                  step1Selected
-                    ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_12px_rgba(245,158,11,0.35)]'
-                    : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
-                )}
+                title="Click to switch timeframe filter between BB-Exit trigger timeframe and Higher-Timeframe (HTF) S/R wall"
+                onClick={() =>
+                  setTimeframeFilterScope(
+                    timeframeScope === 'TRIGGER' ? 'HTF' : 'TRIGGER'
+                  )
+                }
+                className="rounded px-2 py-1 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-700 hover:bg-amber-100/70 dark:text-amber-400 dark:hover:bg-amber-500/15 transition-colors"
               >
-                <span>{step1Selected ? '✓ ' : ''}Step 1</span>
-                <span
-                  className={cn(
-                    'rounded px-1 font-mono text-[10px] font-extrabold',
-                    step1Selected
-                      ? 'bg-black/20 text-black'
-                      : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                  )}
-                >
-                  {step1Count}
-                </span>
+                {timeframeScope === 'TRIGGER' ? 'TF (BB Exit):' : 'TF (HTF Wall):'}
               </button>
               <button
                 type="button"
-                onClick={handleToggleStep2}
+                onClick={() => clearTimeframeFilters()}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-bold transition-colors',
-                  step2Selected
-                    ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_12px_rgba(52,211,153,0.35)]'
-                    : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
+                  'rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                  activeTimeframeFilters.length === 0
+                    ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                 )}
               >
-                <span>{step2Selected ? '✓ ' : ''}Step 2</span>
-                <span
-                  className={cn(
-                    'rounded px-1 font-mono text-[10px] font-extrabold',
-                    step2Selected
-                      ? 'bg-emerald-800/60 text-white dark:bg-black/25 dark:text-black'
-                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                  )}
-                >
-                  {step2Count}
-                </span>
+                All
               </button>
+              {(timeframeScope === 'TRIGGER'
+                ? TRIGGER_TF_OPTIONS
+                : HTF_WALL_TF_OPTIONS
+              ).map((tf) => {
+                const isOn = activeTimeframeFilters.includes(tf);
+                return (
+                  <button
+                    key={tf}
+                    type="button"
+                    onClick={() => toggleTimeframeFilter(tf)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                      isOn
+                        ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                        : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white'
+                    )}
+                  >
+                    <span>{tf}</span>
+                    <span
+                      className={cn(
+                        'rounded px-1 font-mono text-[10px] font-extrabold',
+                        isOn
+                          ? 'bg-black/20 text-black'
+                          : 'bg-slate-200/80 text-slate-600 dark:bg-zinc-800 dark:text-amber-300'
+                      )}
+                    >
+                      {timeframeCounts[tf]}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Buy / Sell Direction Filter */}
@@ -1198,9 +1344,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       variant={badgeInfo.variant}
                       className="text-[9px] px-1.5 py-0 font-mono font-bold"
                     >
-                      {hit.atsState === 'STEP 2: REVERSAL CONFIRMED'
-                        ? 'PHASE 3'
-                        : 'PHASE 2'}
+                      {hit.atsState === 'STEP 4: TP2 (M20) HIT'
+                        ? 'STEP 4'
+                        : hit.atsState === 'STEP 3: TP1 (M7) HIT'
+                        ? 'STEP 3'
+                        : hit.atsState === 'STEP 2: REVERSAL CONFIRMED'
+                        ? 'STEP 2'
+                        : 'STEP 1'}
                     </Badge>
                   </div>
 
@@ -1305,9 +1455,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 const isPositive24h = row.change24hPct >= 0;
                 const isExpanded = expandedSymbol === row.symbol;
                 const isSell = row.setupSide === 'SELL';
-                const isActive =
-                  row.atsState === 'STEP 1: THE WALL' ||
-                  row.atsState === 'STEP 2: REVERSAL CONFIRMED';
+                const isActive = isAnyStepState(row.atsState);
+                const rowStep = getSetupStepNumber(row.atsState);
                 const badgeInfo = getStateBadgeStyle(
                   row.atsState,
                   row.setupSide
@@ -1327,6 +1476,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             : 'bg-emerald-50/45 hover:bg-emerald-50/80 dark:bg-emerald-500/[0.06] dark:hover:bg-emerald-500/[0.12]'
                           : row.atsState === 'STEP 1: THE WALL'
                           ? 'bg-amber-50/40 hover:bg-amber-50/80 dark:bg-amber-500/[0.05] dark:hover:bg-amber-500/[0.11]'
+                          : row.atsState === 'STEP 3: TP1 (M7) HIT'
+                          ? 'bg-sky-50/35 hover:bg-sky-50/75 dark:bg-cyan-500/[0.05] dark:hover:bg-cyan-500/[0.11]'
+                          : row.atsState === 'STEP 4: TP2 (M20) HIT'
+                          ? 'bg-violet-50/35 hover:bg-violet-50/75 dark:bg-violet-500/[0.05] dark:hover:bg-violet-500/[0.11]'
                           : 'hover:bg-slate-50 dark:hover:bg-zinc-800/45'
                       )}
                     >
@@ -1376,7 +1529,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             {isActive && (
                               <span
-                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/30 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/30 · Earliness (Didi): ${row.scoreBreakdown?.earlinessPts ?? 0}/20 · BB Divergence: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/20 (+${(row.scoreBreakdown?.bbExpansionPct ?? 0).toFixed(1)}% BW)`}
+                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/25 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/25 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/20 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/15 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/15`}
                                 className={cn(
                                   'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-black',
                                   row.setupConfidenceScore >= 75
@@ -1388,6 +1541,18 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               >
                                 {row.setupConfidenceScore}/100
                               </span>
+                            )}
+                            {rowStep !== null && (
+                              <Badge
+                                variant={badgeInfo.variant}
+                                className={cn(
+                                  'font-mono text-[10px] font-extrabold px-1.5 py-0.5',
+                                  rowStep === 4 &&
+                                    'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-500/50 dark:bg-violet-500/15 dark:text-violet-300'
+                                )}
+                              >
+                                S{rowStep}
+                              </Badge>
                             )}
                             {isActive &&
                               row.bbExitTimeframe &&
@@ -1417,8 +1582,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           {isActive && row.scoreBreakdown && (
                             <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-500">
                               TF {row.scoreBreakdown.timeframePts} · S/R{' '}
-                              {row.scoreBreakdown.srCountPts} · Didi{' '}
-                              {row.scoreBreakdown.earlinessPts} · BB Div{' '}
+                              {row.scoreBreakdown.srCountPts} · Near{' '}
+                              {row.scoreBreakdown.srClosenessPts ?? 0} · Didi{' '}
+                              {row.scoreBreakdown.earlinessPts} · BB{' '}
                               {row.scoreBreakdown.bbDivergencePts}
                             </div>
                           )}

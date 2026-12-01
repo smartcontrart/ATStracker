@@ -48,16 +48,20 @@ export type SetupConfirmationStatus = 'CONFIRMED' | 'CANDIDATE' | 'WATCH';
 
 /**
  * Chronological ATS State Detection Engine statuses (Setup 1-2-3-4):
- * - STEP 2: REVERSAL CONFIRMED (Conservative — opposite Daily BB hooked inward on cluster)
- * - STEP 1: THE WALL (Aggressive — sniper entry on cluster while Daily BB still widening in Phase 2)
- * - NO SETUP (Failed Volatility Gatekeeper checks 1, 2, or 3)
+ * - STEP 1: THE WALL (Aggressive — sniper entry on HTF S/R while BB still widening in Phase 2)
+ * - STEP 2: REVERSAL CONFIRMED (Conservative — opposite BB hooked inward on HTF S/R, TP1 still open)
+ * - STEP 3: TP1 (M7) HIT (Reversal confirmed and Bille 1 / M7 reached on trigger TF)
+ * - STEP 4: TP2 (M20) HIT (Reversal confirmed and Bille 2 / M20 reached on trigger TF)
+ * - NO SETUP (No BB exit into Higher-TF S/R)
  * - INVALIDATED (Knockout Rule — livePrice breached established Didi by > 1%)
  */
 export type AtsState =
   | 'INVALIDATED'
   | 'NO SETUP'
   | 'STEP 1: THE WALL'
-  | 'STEP 2: REVERSAL CONFIRMED';
+  | 'STEP 2: REVERSAL CONFIRMED'
+  | 'STEP 3: TP1 (M7) HIT'
+  | 'STEP 4: TP2 (M20) HIT';
 
 export type JackLineKey = 'Jack_Minus1' | 'Jack_0' | 'Jack_Plus1';
 export type OggyLineKey = 'Oggy_Minus1' | 'Oggy_0' | 'Oggy_Plus1';
@@ -251,13 +255,17 @@ export interface MatchedHTFLevel {
 }
 
 export interface SetupScoreBreakdown {
-  /** Pillar 1 (0-30): BB-exit Trigger TF + Highest S/R TF */
+  /** Pillar 1 (0-25): BB-exit Trigger TF + Highest S/R TF */
   timeframePts: number;
-  /** Pillar 2 (0-30): Number of HTF Supports/Resistances + Multi-HTF breadth */
+  /** Pillar 2 (0-25): Number of HTF Supports/Resistances + Multi-HTF breadth */
   srCountPts: number;
-  /** Pillar 3 (0-20): Earliness / proximity to Didi stop-loss */
+  /** Pillar 3 (0-20): Directional closeness to matched HTF Supports (below) / Resistances (above) */
+  srClosenessPts?: number;
+  /** Closest matched HTF Support/Resistance distance % from live price */
+  nearestSrDistPct?: number;
+  /** Pillar 4 (0-15): Earliness / proximity to Didi stop-loss */
   earlinessPts: number;
-  /** Pillar 4 (0-20): Bollinger Band divergence strength on the trigger TF */
+  /** Pillar 5 (0-15): Bollinger Band divergence strength on the trigger TF */
   bbDivergencePts: number;
   /** Relative bandwidth expansion % on the trigger TF */
   bbExpansionPct: number;

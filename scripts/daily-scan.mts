@@ -391,7 +391,9 @@ async function resolveStoxx600Tickers(prevUniverses?: Record<string, string[]>):
 function compactResultForSnapshot(r: ScreenerResult): ScreenerResult {
   const isActive =
     r.atsState === 'STEP 1: THE WALL' ||
-    r.atsState === 'STEP 2: REVERSAL CONFIRMED';
+    r.atsState === 'STEP 2: REVERSAL CONFIRMED' ||
+    r.atsState === 'STEP 3: TP1 (M7) HIT' ||
+    r.atsState === 'STEP 4: TP2 (M20) HIT';
   if (isActive) {
     // Still trim unrendered array duplicates on active rows while keeping every displayed field intact
     const slimMatrix = {} as ScreenerResult['horizonMatrix'];

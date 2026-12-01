@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { isAnyStepState } from '@/lib/atsScreener';
 import { cn, formatPrice } from '@/lib/utils';
 import { useATSStore } from '@/store/useATSStore';
 import {
@@ -101,12 +102,18 @@ const TF_SORT_RANK: Record<Timeframe, number> = {
 function stateBadgeVariant(
   state: AtsState,
   setupSide: 'BUY' | 'SELL' | 'NONE'
-): 'support' | 'resistance' | 'amber' | 'outline' {
+): 'support' | 'resistance' | 'amber' | 'sky' | 'default' | 'outline' {
   if (state === 'STEP 2: REVERSAL CONFIRMED') {
     return setupSide === 'SELL' ? 'resistance' : 'support';
   }
   if (state === 'STEP 1: THE WALL') {
     return 'amber';
+  }
+  if (state === 'STEP 3: TP1 (M7) HIT') {
+    return 'sky';
+  }
+  if (state === 'STEP 4: TP2 (M20) HIT') {
+    return 'default';
   }
   if (state === 'INVALIDATED') {
     return 'resistance';
@@ -197,9 +204,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
 
   const isShortSetup = payload?.screener.direction === 'SHORT';
   const isActiveSetup =
-    payload !== null &&
-    (payload.screener.atsState === 'STEP 1: THE WALL' ||
-      payload.screener.atsState === 'STEP 2: REVERSAL CONFIRMED');
+    payload !== null && isAnyStepState(payload.screener.atsState);
 
   // Sort Backing Higher-Timeframe S/R levels strictly by Timeframe (12M -> D), then closest distance %
   const groupedHtfLevels = useMemo(() => {
@@ -438,7 +443,11 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     ? ` across ${payload.screener.scoreBreakdown.distinctHtfCount} higher timeframes`
                     : ''}
                   .{' '}
-                  {payload.screener.atsState === 'STEP 2: REVERSAL CONFIRMED'
+                  {payload.screener.atsState === 'STEP 4: TP2 (M20) HIT'
+                    ? 'Step 4 reached: full reversal hit TP2 (M20 / Bille 2).'
+                    : payload.screener.atsState === 'STEP 3: TP1 (M7) HIT'
+                    ? 'Step 3 reached: reversal hit TP1 (M7 / Bille 1); TP2 (M20) still ahead.'
+                    : payload.screener.atsState === 'STEP 2: REVERSAL CONFIRMED'
                     ? 'Step 2 reversal is confirmed while TP1 remains open.'
                     : 'Price is currently testing the wall (Step 1 aggressive zone).'}
                 </>
@@ -579,7 +588,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Score Components Breakdown (4 Pillars) */}
+                {/* 3. Score Components Breakdown (5 Pillars incl. S/R Closeness) */}
                 {payload.screener.scoreBreakdown && (
                   <div className="lg:col-span-3 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
                     <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
@@ -591,17 +600,27 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                           {
                             label: 'Timeframes',
                             val: payload.screener.scoreBreakdown.timeframePts,
-                            max: 30,
+                            max: 25,
                           },
                           {
                             label: 'HTF S/R Count',
                             val: payload.screener.scoreBreakdown.srCountPts,
-                            max: 30,
+                            max: 25,
+                          },
+                          {
+                            label: `S/R Closeness (${(
+                              payload.screener.scoreBreakdown.nearestSrDistPct ??
+                              0
+                            ).toFixed(1)}%)`,
+                            val:
+                              payload.screener.scoreBreakdown.srClosenessPts ??
+                              0,
+                            max: 20,
                           },
                           {
                             label: 'Didi Earliness',
                             val: payload.screener.scoreBreakdown.earlinessPts,
-                            max: 20,
+                            max: 15,
                           },
                           {
                             label: `BB Div (${
@@ -612,7 +631,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                               0
                             )}%)`,
                             val: payload.screener.scoreBreakdown.bbDivergencePts,
-                            max: 20,
+                            max: 15,
                           },
                         ] as Array<{ label: string; val: number; max: number }>
                       ).map((item) => {

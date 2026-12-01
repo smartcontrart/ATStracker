@@ -3,13 +3,19 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { UNIVERSE_PRESETS } from '@/lib/assetUniverses';
-import { compareScreenerResults, type ScreenerSortKey } from '@/lib/atsScreener';
-import type { AssetCategory, ScreenerResult } from '@/types/ats';
+import {
+  compareScreenerResults,
+  normalizeScreenerScore,
+  type ScreenerSortKey,
+} from '@/lib/atsScreener';
+import type { AssetCategory, ScreenerResult, Timeframe } from '@/types/ats';
 
 export type ActiveDashboardView = 'screener' | 'charts';
 export type ThemeMode = 'dark' | 'light';
 export type DirectionFilter = 'ALL' | 'LONG' | 'SHORT';
 export type StockIndexFilter = 'sp500' | 'stoxx600' | 'russell2000';
+export type StepNumber = 1 | 2 | 3 | 4;
+export type TimeframeFilterScope = 'TRIGGER' | 'HTF';
 export type AtsStateFilter =
   | 'ALL'
   | 'ACTIVE'
@@ -27,6 +33,9 @@ export interface ATSUIPreferences {
   onlyWallCandidates: boolean;
   directionFilter: DirectionFilter;
   stateFilter: AtsStateFilter;
+  stepFilters: StepNumber[];
+  timeframeFilters: Timeframe[];
+  timeframeFilterScope: TimeframeFilterScope;
   sortBy: ScreenerSortKey;
   indexFilters: StockIndexFilter[];
 }
@@ -122,7 +131,13 @@ function sortScreenerRows(rows: ScreenerResult[]): ScreenerResult[] {
 
 type BooleanPreferenceKey = Exclude<
   keyof ATSUIPreferences,
-  'directionFilter' | 'stateFilter' | 'sortBy' | 'indexFilters'
+  | 'directionFilter'
+  | 'stateFilter'
+  | 'stepFilters'
+  | 'timeframeFilters'
+  | 'timeframeFilterScope'
+  | 'sortBy'
+  | 'indexFilters'
 >;
 
 interface ATSStoreState {
@@ -164,6 +179,11 @@ interface ATSStoreState {
   toggleUIPreference: (key: BooleanPreferenceKey) => void;
   setDirectionFilter: (dir: DirectionFilter) => void;
   setStateFilter: (filter: AtsStateFilter) => void;
+  toggleStepFilter: (step: StepNumber) => void;
+  clearStepFilters: () => void;
+  toggleTimeframeFilter: (tf: Timeframe) => void;
+  clearTimeframeFilters: () => void;
+  setTimeframeFilterScope: (scope: TimeframeFilterScope) => void;
   setSortBy: (sortKey: ScreenerSortKey) => void;
   toggleIndexFilter: (index: StockIndexFilter) => void;
   clearIndexFilters: () => void;
@@ -209,6 +229,9 @@ export const useATSStore = create<ATSStoreState>()(
         onlyWallCandidates: false,
         directionFilter: 'ALL',
         stateFilter: 'ALL',
+        stepFilters: [],
+        timeframeFilters: [],
+        timeframeFilterScope: 'TRIGGER',
         sortBy: 'STATE',
         indexFilters: [],
       },
@@ -360,9 +383,13 @@ export const useATSStore = create<ATSStoreState>()(
 
       loadSnapshot: (category, entry) =>
         set((state) => {
+          const normalizedEntry: SnapshotCacheEntry = {
+            ...entry,
+            results: entry.results.map(normalizeScreenerScore),
+          };
           const presetId = state.universePreset[category];
           const filtered = filterSnapshotForPreset(
-            entry,
+            normalizedEntry,
             category,
             presetId,
             state.watchlists[category]
@@ -370,7 +397,7 @@ export const useATSStore = create<ATSStoreState>()(
           return {
             snapshotCache: {
               ...state.snapshotCache,
-              [category]: entry,
+              [category]: normalizedEntry,
             },
             snapshotChecked: {
               ...state.snapshotChecked,
@@ -394,7 +421,7 @@ export const useATSStore = create<ATSStoreState>()(
             },
             lastScannedAt: {
               ...state.lastScannedAt,
-              [category]: entry.scannedAt,
+              [category]: normalizedEntry.scannedAt,
             },
           };
         }),
@@ -483,6 +510,61 @@ export const useATSStore = create<ATSStoreState>()(
           },
         })),
 
+      toggleStepFilter: (step) =>
+        set((state) => {
+          const current = state.uiPreferences.stepFilters ?? [];
+          const next = current.includes(step)
+            ? current.filter((s) => s !== step)
+            : [...current, step].sort((a, b) => a - b);
+          return {
+            uiPreferences: {
+              ...state.uiPreferences,
+              stepFilters: next,
+              stateFilter: 'ALL',
+            },
+          };
+        }),
+
+      clearStepFilters: () =>
+        set((state) => ({
+          uiPreferences: {
+            ...state.uiPreferences,
+            stepFilters: [],
+            stateFilter: 'ALL',
+          },
+        })),
+
+      toggleTimeframeFilter: (tf) =>
+        set((state) => {
+          const current = state.uiPreferences.timeframeFilters ?? [];
+          const next = current.includes(tf)
+            ? current.filter((t) => t !== tf)
+            : [...current, tf];
+          return {
+            uiPreferences: {
+              ...state.uiPreferences,
+              timeframeFilters: next,
+            },
+          };
+        }),
+
+      clearTimeframeFilters: () =>
+        set((state) => ({
+          uiPreferences: {
+            ...state.uiPreferences,
+            timeframeFilters: [],
+          },
+        })),
+
+      setTimeframeFilterScope: (scope) =>
+        set((state) => ({
+          uiPreferences: {
+            ...state.uiPreferences,
+            timeframeFilterScope: scope,
+            timeframeFilters: [],
+          },
+        })),
+
       setSortBy: (sortBy) =>
         set((state) => ({
           uiPreferences: {
@@ -545,7 +627,8 @@ export const useATSStore = create<ATSStoreState>()(
             map.set(existing.symbol, existing);
           }
           for (const incoming of batchResults) {
-            map.set(incoming.symbol, incoming);
+            const norm = normalizeScreenerScore(incoming);
+            map.set(norm.symbol, norm);
           }
           const merged = sortScreenerRows(Array.from(map.values()));
 
@@ -555,7 +638,10 @@ export const useATSStore = create<ATSStoreState>()(
           if (existingSnap && batchResults.length > 0) {
             const snapMap = new Map<string, ScreenerResult>();
             for (const s of existingSnap.results) snapMap.set(s.symbol, s);
-            for (const inc of batchResults) snapMap.set(inc.symbol, inc);
+            for (const inc of batchResults) {
+              const norm = normalizeScreenerScore(inc);
+              snapMap.set(norm.symbol, norm);
+            }
             nextSnap = {
               ...existingSnap,
               results: sortScreenerRows(Array.from(snapMap.values())),
@@ -586,8 +672,9 @@ export const useATSStore = create<ATSStoreState>()(
           };
         }),
 
-      upsertSingleScreenerResult: (result) =>
+      upsertSingleScreenerResult: (rawResult) =>
         set((state) => {
+          const result = normalizeScreenerScore(rawResult);
           const cat = result.category;
           const map = new Map<string, ScreenerResult>();
           for (const existing of state.screenerResults[cat]) {

@@ -423,6 +423,12 @@ export const GlobalAssetLookup: React.FC<GlobalAssetLookupProps> = ({
                                     'STEP 1: THE WALL'
                                   ? 'amber'
                                   : inspectedPayload.screener.atsState ===
+                                    'STEP 3: TP1 (M7) HIT'
+                                  ? 'sky'
+                                  : inspectedPayload.screener.atsState ===
+                                    'STEP 4: TP2 (M20) HIT'
+                                  ? 'default'
+                                  : inspectedPayload.screener.atsState ===
                                     'INVALIDATED'
                                   ? 'resistance'
                                   : 'outline'

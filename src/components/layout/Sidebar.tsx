@@ -5,9 +5,17 @@ import { BarChart3, Compass, Loader2, Radar, Zap } from 'lucide-react';
 import { GlobalAssetLookup } from '@/components/search/GlobalAssetLookup';
 import { Badge } from '@/components/ui/badge';
 import { MarketToggle } from '@/components/ui/market-toggle';
-import { compareScreenerResults } from '@/lib/atsScreener';
+import {
+  compareScreenerResults,
+  getSetupStepNumber,
+  isAnyStepState,
+} from '@/lib/atsScreener';
 import { cn } from '@/lib/utils';
-import { type ActiveDashboardView, useATSStore } from '@/store/useATSStore';
+import {
+  type ActiveDashboardView,
+  type StepNumber,
+  useATSStore,
+} from '@/store/useATSStore';
 import type { AssetCategory, AtsState, Timeframe } from '@/types/ats';
 
 interface SidebarProps {
@@ -32,16 +40,13 @@ function shortStateTag(
   score?: number
 ): string {
   if (!state) return '—';
-  if (
-    (state === 'STEP 2: REVERSAL CONFIRMED' || state === 'STEP 1: THE WALL') &&
-    bbExitTf &&
-    highestHtf
-  ) {
+  const step = getSetupStepNumber(state);
+  if (step !== null && bbExitTf && highestHtf) {
     const scorePart = typeof score === 'number' && score > 0 ? `${score} · ` : '';
-    return `${scorePart}${density}SR ${bbExitTf}→${highestHtf}`;
+    const prefix = step >= 3 ? `S${step} ` : '';
+    return `${scorePart}${prefix}${density}SR ${bbExitTf}→${highestHtf}`;
   }
-  if (state === 'STEP 2: REVERSAL CONFIRMED') return `S2 · ${density}SR`;
-  if (state === 'STEP 1: THE WALL') return `S1 · ${density}SR`;
+  if (step !== null) return `S${step} · ${density}SR`;
   if (state === 'INVALIDATED') return 'INVAL';
   return 'NONE';
 }
@@ -61,45 +66,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
     screenerResults,
     screenerLoading,
     uiPreferences,
-    setStateFilter,
+    toggleStepFilter,
+    clearStepFilters,
+    clearTimeframeFilters,
   } = useATSStore();
 
-  const activeStateFilter = uiPreferences.stateFilter || 'ALL';
-  const step1On =
-    activeStateFilter === 'STEP1' || activeStateFilter === 'ACTIVE';
-  const step2On =
-    activeStateFilter === 'STEP2' || activeStateFilter === 'ACTIVE';
+  const activeStepFilters: StepNumber[] = useMemo(
+    () => uiPreferences.stepFilters ?? [],
+    [uiPreferences.stepFilters]
+  );
+  const activeTimeframeFilters: Timeframe[] = useMemo(
+    () => uiPreferences.timeframeFilters ?? [],
+    [uiPreferences.timeframeFilters]
+  );
+  const timeframeScope = uiPreferences.timeframeFilterScope ?? 'TRIGGER';
 
-  const handleToggleStep1 = () => {
-    if (step1On && step2On) setStateFilter('STEP2');
-    else if (step1On && !step2On) setStateFilter('ALL');
-    else if (!step1On && step2On) setStateFilter('ACTIVE');
-    else setStateFilter('STEP1');
-  };
-
-  const handleToggleStep2 = () => {
-    if (step2On && step1On) setStateFilter('STEP1');
-    else if (step2On && !step1On) setStateFilter('ALL');
-    else if (!step2On && step1On) setStateFilter('ACTIVE');
-    else setStateFilter('STEP2');
-  };
+  const matchesTimeframe = useMemo(() => {
+    return (r: (typeof screenerResults.stocks)[number]) => {
+      if (activeTimeframeFilters.length === 0) return true;
+      if (!isAnyStepState(r.atsState)) return false;
+      if (timeframeScope === 'TRIGGER') {
+        return (
+          r.bbExitTimeframe !== null &&
+          activeTimeframeFilters.includes(r.bbExitTimeframe)
+        );
+      }
+      if (
+        r.highestHtfTimeframe &&
+        activeTimeframeFilters.includes(r.highestHtfTimeframe)
+      ) {
+        return true;
+      }
+      return (r.matchedHtfLevels || []).some((m) =>
+        activeTimeframeFilters.includes(m.timeframe)
+      );
+    };
+  }, [activeTimeframeFilters, timeframeScope]);
 
   const categoryStepCounts = useMemo(() => {
     let s1 = 0;
     let s2 = 0;
+    let s3 = 0;
+    let s4 = 0;
     for (const r of screenerResults[activeCategory]) {
-      if (r.atsState === 'STEP 1: THE WALL') s1++;
-      else if (r.atsState === 'STEP 2: REVERSAL CONFIRMED') s2++;
+      if (!matchesTimeframe(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === 1) s1++;
+      else if (step === 2) s2++;
+      else if (step === 3) s3++;
+      else if (step === 4) s4++;
     }
-    return { s1, s2 };
-  }, [activeCategory, screenerResults]);
+    return { s1, s2, s3, s4 };
+  }, [activeCategory, matchesTimeframe, screenerResults]);
 
   const countActiveSetups = (list: typeof screenerResults.stocks) =>
-    list.filter(
-      (r) =>
-        r.atsState === 'STEP 1: THE WALL' ||
-        r.atsState === 'STEP 2: REVERSAL CONFIRMED'
-    ).length;
+    list.filter((r) => isAnyStepState(r.atsState)).length;
 
   const totalActiveSetups =
     countActiveSetups(screenerResults.stocks) +
@@ -126,20 +147,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
     if (scanned.length > 0) {
       const filtered = scanned.filter((r) => {
-        if (activeStateFilter === 'ACTIVE') {
-          return (
-            r.atsState === 'STEP 1: THE WALL' ||
-            r.atsState === 'STEP 2: REVERSAL CONFIRMED'
-          );
-        }
-        if (activeStateFilter === 'STEP1') {
-          return r.atsState === 'STEP 1: THE WALL';
-        }
-        if (activeStateFilter === 'STEP2') {
-          return r.atsState === 'STEP 2: REVERSAL CONFIRMED';
-        }
-        if (activeStateFilter === 'INVALIDATED') {
-          return r.atsState === 'INVALIDATED';
+        if (!matchesTimeframe(r)) return false;
+        if (activeStepFilters.length > 0) {
+          const step = getSetupStepNumber(r.atsState);
+          if (step === null || !activeStepFilters.includes(step)) return false;
         }
         return true;
       });
@@ -170,7 +181,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }));
   }, [
     activeCategory,
-    activeStateFilter,
+    activeStepFilters,
+    matchesTimeframe,
     screenerResults,
     uiPreferences.sortBy,
     watchlists,
@@ -292,50 +304,97 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
         </div>
 
-        {/* Compact Step 1 / Step 2 Filter Bar */}
-        <div className="mb-2 flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#0d111a]">
+        {/* Compact Step 1 / 2 / 3 / 4 Multi-Select Filter Bar */}
+        <div className="mb-2 grid grid-cols-5 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#0d111a]">
           <button
             type="button"
-            onClick={() => setStateFilter('ALL')}
+            onClick={() => clearStepFilters()}
             className={cn(
-              'flex-1 rounded px-1.5 py-1 text-[10px] font-mono font-bold transition-colors',
-              activeStateFilter === 'ALL'
+              'rounded px-1 py-1 text-[10px] font-mono font-bold transition-colors',
+              activeStepFilters.length === 0
                 ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
                 : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
             )}
           >
             ALL
           </button>
-          <button
-            type="button"
-            onClick={handleToggleStep1}
-            className={cn(
-              'flex-1 rounded px-1.5 py-1 text-[10px] font-bold transition-colors font-mono',
-              step1On
-                ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
-                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            )}
-          >
-            {step1On ? '✓' : ''}S1 ({categoryStepCounts.s1})
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleStep2}
-            className={cn(
-              'flex-1 rounded px-1.5 py-1 text-[10px] font-bold transition-colors font-mono',
-              step2On
-                ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_10px_rgba(52,211,153,0.3)]'
-                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            )}
-          >
-            {step2On ? '✓' : ''}S2 ({categoryStepCounts.s2})
-          </button>
+          {(
+            [
+              {
+                step: 1 as StepNumber,
+                label: 'S1',
+                count: categoryStepCounts.s1,
+                title: `Step 1: The Wall (${categoryStepCounts.s1})`,
+                onClass:
+                  'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]',
+              },
+              {
+                step: 2 as StepNumber,
+                label: 'S2',
+                count: categoryStepCounts.s2,
+                title: `Step 2: Reversal Confirmed (${categoryStepCounts.s2})`,
+                onClass:
+                  'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_10px_rgba(52,211,153,0.3)]',
+              },
+              {
+                step: 3 as StepNumber,
+                label: 'S3',
+                count: categoryStepCounts.s3,
+                title: `Step 3: TP1 M7 Hit (${categoryStepCounts.s3})`,
+                onClass:
+                  'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_10px_rgba(34,211,238,0.3)]',
+              },
+              {
+                step: 4 as StepNumber,
+                label: 'S4',
+                count: categoryStepCounts.s4,
+                title: `Step 4: TP2 M20 Hit (${categoryStepCounts.s4})`,
+                onClass:
+                  'bg-violet-600 text-white shadow-sm dark:bg-violet-400 dark:text-black dark:shadow-[0_0_10px_rgba(167,139,250,0.3)]',
+              },
+            ]
+          ).map((opt) => {
+            const isOn = activeStepFilters.includes(opt.step);
+            return (
+              <button
+                key={opt.step}
+                type="button"
+                title={opt.title}
+                onClick={() => toggleStepFilter(opt.step)}
+                className={cn(
+                  'rounded px-1 py-1 text-[9px] font-bold transition-colors font-mono leading-tight',
+                  isOn
+                    ? opt.onClass
+                    : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                )}
+              >
+                <div>{opt.label}</div>
+                <div className="text-[8px] opacity-80">{opt.count}</div>
+              </button>
+            );
+          })}
         </div>
+
+        {activeTimeframeFilters.length > 0 && (
+          <div className="mb-2 flex items-center justify-between rounded border border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+            <span>
+              {timeframeScope === 'TRIGGER' ? 'BB' : 'HTF'}:{' '}
+              <strong>{activeTimeframeFilters.join(', ')}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => clearTimeframeFilters()}
+              className="underline hover:text-amber-600 dark:hover:text-white"
+            >
+              Clear
+            </button>
+          </div>
+        )}
 
         <div className="space-y-1">
           {sidebarItems.length === 0 && screenerResults[activeCategory].length > 0 && (
             <div className="px-2 py-4 text-center font-mono text-[11px] text-slate-400 dark:text-zinc-500">
-              No plays match this step filter.
+              No plays match these filters.
             </div>
           )}
           {sidebarItems.map((item, idx) => {
@@ -351,6 +410,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-300'
                 : item.atsState === 'STEP 1: THE WALL'
                 ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-300'
+                : item.atsState === 'STEP 3: TP1 (M7) HIT'
+                ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-cyan-500/50 dark:bg-cyan-500/15 dark:text-cyan-300'
+                : item.atsState === 'STEP 4: TP2 (M20) HIT'
+                ? 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-500/50 dark:bg-violet-500/15 dark:text-violet-300'
                 : item.atsState === 'INVALIDATED'
                 ? 'border-rose-200 bg-rose-50/50 text-rose-600 line-through dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400'
                 : 'border-slate-200 bg-slate-100 text-slate-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-500';
@@ -376,20 +439,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="w-4 text-[10px] text-slate-400 dark:text-zinc-500 text-right">
                     {idx + 1}.
                   </span>
-                  {item.direction === 'LONG' &&
-                    (item.atsState === 'STEP 1: THE WALL' ||
-                      item.atsState === 'STEP 2: REVERSAL CONFIRMED') && (
-                      <span className="rounded bg-emerald-100 border border-emerald-300 px-1 text-[9px] font-black text-emerald-800 dark:bg-emerald-500/20 dark:border-emerald-500/40 dark:text-emerald-300">
-                        B
-                      </span>
-                    )}
-                  {item.direction === 'SHORT' &&
-                    (item.atsState === 'STEP 1: THE WALL' ||
-                      item.atsState === 'STEP 2: REVERSAL CONFIRMED') && (
-                      <span className="rounded bg-rose-100 border border-rose-300 px-1 text-[9px] font-black text-rose-800 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300">
-                        S
-                      </span>
-                    )}
+                  {item.direction === 'LONG' && isAnyStepState(item.atsState) && (
+                    <span className="rounded bg-emerald-100 border border-emerald-300 px-1 text-[9px] font-black text-emerald-800 dark:bg-emerald-500/20 dark:border-emerald-500/40 dark:text-emerald-300">
+                      B
+                    </span>
+                  )}
+                  {item.direction === 'SHORT' && isAnyStepState(item.atsState) && (
+                    <span className="rounded bg-rose-100 border border-rose-300 px-1 text-[9px] font-black text-rose-800 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300">
+                      S
+                    </span>
+                  )}
                   <span className="truncate">{item.displaySymbol}</span>
                 </span>
 
