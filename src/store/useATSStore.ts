@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { StockSector } from '@/data/stockSectors';
 import { UNIVERSE_PRESETS } from '@/lib/assetUniverses';
 import {
   compareScreenerResults,
@@ -9,6 +10,8 @@ import {
   type ScreenerSortKey,
 } from '@/lib/atsScreener';
 import type { AssetCategory, ScreenerResult, Timeframe } from '@/types/ats';
+
+export type { StockSector };
 
 export type ActiveDashboardView = 'screener' | 'charts';
 export type ThemeMode = 'dark' | 'light';
@@ -38,6 +41,7 @@ export interface ATSUIPreferences {
   timeframeFilterScope: TimeframeFilterScope;
   sortBy: ScreenerSortKey;
   indexFilters: StockIndexFilter[];
+  sectorFilters: StockSector[];
 }
 
 export interface ScanProgressState {
@@ -138,6 +142,7 @@ type BooleanPreferenceKey = Exclude<
   | 'timeframeFilterScope'
   | 'sortBy'
   | 'indexFilters'
+  | 'sectorFilters'
 >;
 
 interface ATSStoreState {
@@ -187,6 +192,8 @@ interface ATSStoreState {
   setSortBy: (sortKey: ScreenerSortKey) => void;
   toggleIndexFilter: (index: StockIndexFilter) => void;
   clearIndexFilters: () => void;
+  toggleSectorFilter: (sector: StockSector) => void;
+  clearSectorFilters: () => void;
 
   startCategoryScan: (
     category: AssetCategory,
@@ -234,6 +241,7 @@ export const useATSStore = create<ATSStoreState>()(
         timeframeFilterScope: 'TRIGGER',
         sortBy: 'STATE',
         indexFilters: [],
+        sectorFilters: [],
       },
 
       screenerResults: {
@@ -593,6 +601,29 @@ export const useATSStore = create<ATSStoreState>()(
           uiPreferences: {
             ...state.uiPreferences,
             indexFilters: [],
+          },
+        })),
+
+      toggleSectorFilter: (sector) =>
+        set((state) => {
+          const current = state.uiPreferences.sectorFilters ?? [];
+          const exists = current.includes(sector);
+          const next = exists
+            ? current.filter((s) => s !== sector)
+            : [...current, sector];
+          return {
+            uiPreferences: {
+              ...state.uiPreferences,
+              sectorFilters: next,
+            },
+          };
+        }),
+
+      clearSectorFilters: () =>
+        set((state) => ({
+          uiPreferences: {
+            ...state.uiPreferences,
+            sectorFilters: [],
           },
         })),
 

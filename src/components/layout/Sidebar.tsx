@@ -5,6 +5,12 @@ import { BarChart3, Compass, Loader2, Radar, Zap } from 'lucide-react';
 import { GlobalAssetLookup } from '@/components/search/GlobalAssetLookup';
 import { Badge } from '@/components/ui/badge';
 import { MarketToggle } from '@/components/ui/market-toggle';
+import { getStockSector, type StockSector } from '@/data/stockSectors';
+import {
+  RUSSELL_2000_FALLBACK_TICKERS,
+  STOXX_600_FALLBACK_TICKERS,
+  UNIQUE_SP500_TICKERS,
+} from '@/lib/assetUniverses';
 import {
   compareScreenerResults,
   getSetupStepNumber,
@@ -14,9 +20,13 @@ import { cn } from '@/lib/utils';
 import {
   type ActiveDashboardView,
   type StepNumber,
+  type StockIndexFilter,
   useATSStore,
 } from '@/store/useATSStore';
 import type { AssetCategory, AtsState, Timeframe } from '@/types/ats';
+
+const SIDEBAR_TRIGGER_TFS: readonly Timeframe[] = ['D', 'W', 'M', '3M', '6M'] as const;
+const SIDEBAR_HTF_TFS: readonly Timeframe[] = ['W', 'M', '3M', '6M', '12M'] as const;
 
 interface SidebarProps {
   onNavigateView: (view: ActiveDashboardView) => void;
@@ -65,10 +75,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     watchlists,
     screenerResults,
     screenerLoading,
+    snapshotCache,
     uiPreferences,
     toggleStepFilter,
     clearStepFilters,
+    toggleTimeframeFilter,
     clearTimeframeFilters,
+    setTimeframeFilterScope,
+    clearSectorFilters,
+    clearIndexFilters,
   } = useATSStore();
 
   const activeStepFilters: StepNumber[] = useMemo(
@@ -80,6 +95,56 @@ export const Sidebar: React.FC<SidebarProps> = ({
     [uiPreferences.timeframeFilters]
   );
   const timeframeScope = uiPreferences.timeframeFilterScope ?? 'TRIGGER';
+  const activeSectorFilters: StockSector[] = useMemo(
+    () => uiPreferences.sectorFilters ?? [],
+    [uiPreferences.sectorFilters]
+  );
+  const activeIndexFilters: StockIndexFilter[] = useMemo(
+    () => uiPreferences.indexFilters ?? [],
+    [uiPreferences.indexFilters]
+  );
+
+  const indexMembershipSets = useMemo(() => {
+    const snapUniverses = snapshotCache.stocks?.universes;
+    return {
+      sp500: new Set(
+        snapUniverses?.sp500?.length ? snapUniverses.sp500 : UNIQUE_SP500_TICKERS
+      ),
+      stoxx600: new Set(
+        snapUniverses?.stoxx600?.length
+          ? snapUniverses.stoxx600
+          : STOXX_600_FALLBACK_TICKERS
+      ),
+      russell2000: new Set(
+        snapUniverses?.russell2000?.length
+          ? snapUniverses.russell2000
+          : RUSSELL_2000_FALLBACK_TICKERS
+      ),
+    };
+  }, [snapshotCache.stocks?.universes]);
+
+  const matchesIndexAndSector = useMemo(() => {
+    return (r: (typeof screenerResults.stocks)[number]) => {
+      if (activeCategory !== 'stocks') return true;
+      if (activeIndexFilters.length > 0) {
+        const inIdx = activeIndexFilters.some((idx) => {
+          const set = indexMembershipSets[idx];
+          return set.has(r.symbol) || set.has(r.displaySymbol);
+        });
+        if (!inIdx) return false;
+      }
+      if (activeSectorFilters.length > 0) {
+        const sec = getStockSector(r.symbol, r.sector);
+        if (!sec || !activeSectorFilters.includes(sec)) return false;
+      }
+      return true;
+    };
+  }, [
+    activeCategory,
+    activeIndexFilters,
+    activeSectorFilters,
+    indexMembershipSets,
+  ]);
 
   const matchesTimeframe = useMemo(() => {
     return (r: (typeof screenerResults.stocks)[number]) => {
@@ -109,7 +174,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     let s3 = 0;
     let s4 = 0;
     for (const r of screenerResults[activeCategory]) {
-      if (!matchesTimeframe(r)) continue;
+      if (!matchesIndexAndSector(r) || !matchesTimeframe(r)) continue;
       const step = getSetupStepNumber(r.atsState);
       if (step === 1) s1++;
       else if (step === 2) s2++;
@@ -117,7 +182,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
       else if (step === 4) s4++;
     }
     return { s1, s2, s3, s4 };
-  }, [activeCategory, matchesTimeframe, screenerResults]);
+  }, [activeCategory, matchesIndexAndSector, matchesTimeframe, screenerResults]);
+
+  const categoryTfCounts = useMemo(() => {
+    const counts: Record<Timeframe, number> = {
+      D: 0,
+      W: 0,
+      M: 0,
+      '3M': 0,
+      '6M': 0,
+      '12M': 0,
+    };
+    for (const r of screenerResults[activeCategory]) {
+      if (!matchesIndexAndSector(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      if (timeframeScope === 'TRIGGER') {
+        if (r.bbExitTimeframe) counts[r.bbExitTimeframe]++;
+      } else {
+        const tfs = new Set<Timeframe>();
+        if (r.highestHtfTimeframe) tfs.add(r.highestHtfTimeframe);
+        for (const m of r.matchedHtfLevels || []) tfs.add(m.timeframe);
+        for (const tf of tfs) counts[tf]++;
+      }
+    }
+    return counts;
+  }, [
+    activeCategory,
+    activeStepFilters,
+    matchesIndexAndSector,
+    screenerResults,
+    timeframeScope,
+  ]);
 
   const countActiveSetups = (list: typeof screenerResults.stocks) =>
     list.filter((r) => isAnyStepState(r.atsState)).length;
@@ -147,6 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
     if (scanned.length > 0) {
       const filtered = scanned.filter((r) => {
+        if (!matchesIndexAndSector(r)) return false;
         if (!matchesTimeframe(r)) return false;
         if (activeStepFilters.length > 0) {
           const step = getSetupStepNumber(r.atsState);
@@ -182,6 +282,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [
     activeCategory,
     activeStepFilters,
+    matchesIndexAndSector,
     matchesTimeframe,
     screenerResults,
     uiPreferences.sortBy,
@@ -375,21 +476,99 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </div>
 
-        {activeTimeframeFilters.length > 0 && (
-          <div className="mb-2 flex items-center justify-between rounded border border-amber-300 bg-amber-50 px-2 py-1 font-mono text-[10px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
-            <span>
-              {timeframeScope === 'TRIGGER' ? 'BB' : 'HTF'}:{' '}
-              <strong>{activeTimeframeFilters.join(', ')}</strong>
-            </span>
+        {/* Compact Timeframe Multi-Select Filter Bar (BB Exit <-> HTF Wall) */}
+        <div className="mb-2 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-zinc-800 dark:bg-[#0d111a]">
+          <div className="mb-1 flex items-center justify-between px-1">
+            <button
+              type="button"
+              title="Click to switch between BB-Exit trigger timeframe and Higher-Timeframe (HTF) S/R wall"
+              onClick={() =>
+                setTimeframeFilterScope(
+                  timeframeScope === 'TRIGGER' ? 'HTF' : 'TRIGGER'
+                )
+              }
+              className="rounded px-1 py-0.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-amber-700 hover:bg-amber-200/70 dark:text-amber-400 dark:hover:bg-amber-500/15 transition-colors"
+            >
+              {timeframeScope === 'TRIGGER' ? 'TF · BB Exit ⇄' : 'TF · HTF Wall ⇄'}
+            </button>
             <button
               type="button"
               onClick={() => clearTimeframeFilters()}
-              className="underline hover:text-amber-600 dark:hover:text-white"
+              className={cn(
+                'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                activeTimeframeFilters.length === 0
+                  ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-black'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+              )}
             >
-              Clear
+              ALL
             </button>
           </div>
-        )}
+          <div className="grid grid-cols-5 gap-1">
+            {(timeframeScope === 'TRIGGER'
+              ? SIDEBAR_TRIGGER_TFS
+              : SIDEBAR_HTF_TFS
+            ).map((tf) => {
+              const isOn = activeTimeframeFilters.includes(tf);
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  title={`${
+                    timeframeScope === 'TRIGGER' ? 'BB Exit' : 'HTF Wall'
+                  } ${tf} (${categoryTfCounts[tf]})`}
+                  onClick={() => toggleTimeframeFilter(tf)}
+                  className={cn(
+                    'rounded px-1 py-1 font-mono text-[9px] font-bold leading-tight transition-colors',
+                    isOn
+                      ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                      : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  )}
+                >
+                  <div>{tf}</div>
+                  <div className="text-[8px] opacity-80">
+                    {categoryTfCounts[tf]}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Active Sector / Index filter notice in sidebar (when Stocks filtered) */}
+        {activeCategory === 'stocks' &&
+          (activeSectorFilters.length > 0 || activeIndexFilters.length > 0) && (
+            <div className="mb-2 space-y-1">
+              {activeSectorFilters.length > 0 && (
+                <div className="flex items-center justify-between gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-1 font-mono text-[9px] text-sky-900 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
+                  <span className="truncate">
+                    Sector: <strong>{activeSectorFilters.join(', ')}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => clearSectorFilters()}
+                    className="shrink-0 underline hover:text-sky-600 dark:hover:text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+              {activeIndexFilters.length > 0 && (
+                <div className="flex items-center justify-between gap-1 rounded border border-slate-300 bg-slate-100 px-2 py-1 font-mono text-[9px] text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                  <span className="truncate">
+                    Idx: <strong>{activeIndexFilters.join(', ')}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => clearIndexFilters()}
+                    className="shrink-0 underline hover:text-slate-950 dark:hover:text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
         <div className="space-y-1">
           {sidebarItems.length === 0 && screenerResults[activeCategory].length > 0 && (

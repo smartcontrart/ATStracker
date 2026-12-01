@@ -22,7 +22,10 @@ import {
   TOP_50_FOREX_TICKERS,
   UNIQUE_SP500_TICKERS,
 } from '../src/lib/assetUniverses.ts';
-import { compareScreenerResults } from '../src/lib/atsScreener.ts';
+import {
+  compareScreenerResults,
+  isAnyStepState,
+} from '../src/lib/atsScreener.ts';
 import { buildMTFAssetPayload } from '../src/lib/marketDataFetcher.ts';
 import type { AssetCategory, ScreenerResult } from '../src/types/ats.ts';
 
@@ -389,11 +392,7 @@ async function resolveStoxx600Tickers(prevUniverses?: Record<string, string[]>):
  * Active setups (Step 1 & Step 2) retain 100% full detail, and clicking any stock loads full live charts.
  */
 function compactResultForSnapshot(r: ScreenerResult): ScreenerResult {
-  const isActive =
-    r.atsState === 'STEP 1: THE WALL' ||
-    r.atsState === 'STEP 2: REVERSAL CONFIRMED' ||
-    r.atsState === 'STEP 3: TP1 (M7) HIT' ||
-    r.atsState === 'STEP 4: TP2 (M20) HIT';
+  const isActive = isAnyStepState(r.atsState);
   if (isActive) {
     // Still trim unrendered array duplicates on active rows while keeping every displayed field intact
     const slimMatrix = {} as ScreenerResult['horizonMatrix'];
@@ -499,10 +498,8 @@ async function scanCategory(params: {
       completed++;
 
       if (completed % 100 === 0 || completed === symbols.length) {
-        const activeCount = results.filter(
-          (r) =>
-            r.atsState === 'STEP 1: THE WALL' ||
-            r.atsState === 'STEP 2: REVERSAL CONFIRMED'
+        const activeCount = results.filter((r) =>
+          isAnyStepState(r.atsState)
         ).length;
         const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
         console.log(
@@ -522,10 +519,8 @@ async function scanCategory(params: {
 
   results.sort((a, b) => compareScreenerResults(a, b, 'STATE'));
 
-  const activeSetupCount = results.filter(
-    (r) =>
-      r.atsState === 'STEP 1: THE WALL' ||
-      r.atsState === 'STEP 2: REVERSAL CONFIRMED'
+  const activeSetupCount = results.filter((r) =>
+    isAnyStepState(r.atsState)
   ).length;
 
   return {

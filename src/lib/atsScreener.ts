@@ -1,3 +1,4 @@
+import { getStockSector } from '../data/stockSectors.ts';
 import { flattenTimeframeBaselines } from './atsIndicators.ts';
 import { ALL_TIMEFRAMES, HIGHER_TIMEFRAMES } from '../types/ats.ts';
 import type {
@@ -224,12 +225,20 @@ export function computeSetupConfidenceScore(params: {
  * to the 5-pillar score including Support/Resistance Closeness.
  */
 export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
+  const hydratedSector =
+    row.category === 'stocks'
+      ? getStockSector(row.symbol, row.sector)
+      : row.sector ?? null;
+
   if (
     !row.bbExitTimeframe ||
     !row.matchedHtfLevels ||
     row.matchedHtfLevels.length === 0 ||
     row.scoreBreakdown?.srClosenessPts !== undefined
   ) {
+    if (row.sector !== hydratedSector) {
+      return { ...row, sector: hydratedSector };
+    }
     return row;
   }
 
@@ -245,6 +254,7 @@ export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
 
   return {
     ...row,
+    sector: hydratedSector,
     setupConfidenceScore: score,
     scoreBreakdown: breakdown,
   };
@@ -1160,7 +1170,11 @@ export function evaluateATSScreener(params: {
 
   const volatilitySignal =
     isActiveSetup && detection.bbExitTimeframe
-      ? detection.state === 'STEP 2: REVERSAL CONFIRMED'
+      ? detection.state === 'STEP 4: TP2 (M20) HIT'
+        ? `${detection.bbExitTimeframe} BB Exit → TP2 (M20) Hit`
+        : detection.state === 'STEP 3: TP1 (M7) HIT'
+        ? `${detection.bbExitTimeframe} BB Exit → TP1 (M7) Hit`
+        : detection.state === 'STEP 2: REVERSAL CONFIRMED'
         ? `${detection.bbExitTimeframe} BB Exit → Phase 3 Reversal`
         : `${detection.bbExitTimeframe} BB Exit → On ${detection.highestHtfTimeframe} Wall`
       : 'Inside Bollinger Bands / No HTF Match';
@@ -1224,6 +1238,7 @@ export function evaluateATSScreener(params: {
     symbol,
     displaySymbol,
     name,
+    sector: category === 'stocks' ? getStockSector(symbol) : null,
     category,
     livePrice,
     change24hPct,

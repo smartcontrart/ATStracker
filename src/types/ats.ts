@@ -305,6 +305,8 @@ export interface ScreenerResult {
   symbol: string;
   displaySymbol: string;
   name?: string;
+  /** Canonical GICS market sector (stocks only, e.g. 'Technology', 'Health Care', 'Energy') */
+  sector?: string | null;
   category: AssetCategory;
   livePrice: number;
   change24hPct: number;

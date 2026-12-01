@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowDownUp,
   ArrowUpRight,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Info,
@@ -31,6 +32,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  ALL_STOCK_SECTORS,
+  getStockSector,
+  type StockSector,
+} from '@/data/stockSectors';
 import {
   RUSSELL_2000_FALLBACK_TICKERS,
   STOXX_600_FALLBACK_TICKERS,
@@ -118,6 +124,20 @@ function getStateBadgeStyle(
 const TRIGGER_TF_OPTIONS: readonly Timeframe[] = ['D', 'W', 'M', '3M', '6M'] as const;
 const HTF_WALL_TF_OPTIONS: readonly Timeframe[] = ['W', 'M', '3M', '6M', '12M'] as const;
 
+const SECTOR_SHORT_LABELS: Record<StockSector, string> = {
+  Technology: 'Tech',
+  Financials: 'Financials',
+  'Health Care': 'Health Care',
+  Industrials: 'Industrials',
+  'Consumer Discretionary': 'Cons. Disc.',
+  'Consumer Staples': 'Cons. Staples',
+  Energy: 'Energy',
+  'Communication Services': 'Comm. Svcs',
+  Materials: 'Materials',
+  Utilities: 'Utilities',
+  'Real Estate': 'Real Estate',
+};
+
 export const ScreenerView: React.FC<ScreenerViewProps> = ({
   onSelectCandidate,
   onSwitchCategory,
@@ -153,6 +173,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     setSortBy,
     toggleIndexFilter,
     clearIndexFilters,
+    toggleSectorFilter,
+    clearSectorFilters,
   } = useATSStore();
 
   const [tickerInput, setTickerInput] = useState('');
@@ -400,6 +422,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     () => uiPreferences.indexFilters ?? [],
     [uiPreferences.indexFilters]
   );
+  const activeSectorFilters: StockSector[] = useMemo(
+    () => uiPreferences.sectorFilters ?? [],
+    [uiPreferences.sectorFilters]
+  );
 
   // Membership sets for instant client-side Index filtering (S&P 500 / STOXX 600 / Russell 2000)
   const indexMembershipSets = useMemo(() => {
@@ -436,12 +462,23 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     [activeCategory, activeIndexFilters, indexMembershipSets]
   );
 
-  // Live active-setup counts per index (for badge counts on the S&P 500 / STOXX 600 / Russell 2000 toggles)
+  const matchesSectorFilter = useCallback(
+    (r: ScreenerResult): boolean => {
+      if (activeCategory !== 'stocks' || activeSectorFilters.length === 0) {
+        return true;
+      }
+      const sec = getStockSector(r.symbol, r.sector);
+      return sec !== null && activeSectorFilters.includes(sec);
+    },
+    [activeCategory, activeSectorFilters]
+  );
+
+  // Live active-setup counts per index (respecting Sector filter)
   const indexActiveCounts = useMemo(() => {
     const counts = { sp500: 0, stoxx600: 0, russell2000: 0 };
     if (activeCategory !== 'stocks') return counts;
     for (const r of rows) {
-      if (!isAnyStepState(r.atsState)) continue;
+      if (!isAnyStepState(r.atsState) || !matchesSectorFilter(r)) continue;
       if (
         indexMembershipSets.sp500.has(r.symbol) ||
         indexMembershipSets.sp500.has(r.displaySymbol)
@@ -462,7 +499,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       }
     }
     return counts;
-  }, [activeCategory, indexMembershipSets, rows]);
+  }, [activeCategory, indexMembershipSets, matchesSectorFilter, rows]);
 
   const matchesTimeframeFilter = useCallback(
     (r: ScreenerResult): boolean => {
@@ -488,11 +525,41 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     [activeTimeframeFilters, timeframeScope]
   );
 
-  // Step 1 / 2 / 3 / 4 counts respecting Index + Timeframe filters
+  // Live active-setup counts per GICS Sector across ALL loaded stocks (respecting Index, Step & Timeframe filters)
+  const sectorActiveCounts = useMemo(() => {
+    const counts = {} as Record<StockSector, number>;
+    for (const s of ALL_STOCK_SECTORS) counts[s] = 0;
+    if (activeCategory !== 'stocks') return counts;
+    for (const r of rows) {
+      if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      const sec = getStockSector(r.symbol, r.sector);
+      if (sec) counts[sec]++;
+    }
+    return counts;
+  }, [
+    activeCategory,
+    activeStepFilters,
+    matchesIndexFilter,
+    matchesTimeframeFilter,
+    rows,
+  ]);
+
+  // Step 1 / 2 / 3 / 4 counts respecting Index + Sector + Timeframe filters
   const stepCounts = useMemo(() => {
     const counts = { s1: 0, s2: 0, s3: 0, s4: 0 };
     for (const r of rows) {
-      if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
+      if (
+        !matchesIndexFilter(r) ||
+        !matchesSectorFilter(r) ||
+        !matchesTimeframeFilter(r)
+      ) {
+        continue;
+      }
       const step = getSetupStepNumber(r.atsState);
       if (step === 1) counts.s1++;
       else if (step === 2) counts.s2++;
@@ -500,14 +567,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       else if (step === 4) counts.s4++;
     }
     return counts;
-  }, [matchesIndexFilter, matchesTimeframeFilter, rows]);
+  }, [matchesIndexFilter, matchesSectorFilter, matchesTimeframeFilter, rows]);
 
   const step1Count = stepCounts.s1;
   const step2Count = stepCounts.s2;
   const step3Count = stepCounts.s3;
   const step4Count = stepCounts.s4;
 
-  // Timeframe active counts respecting Index + Step filters
+  // Timeframe active counts respecting Index + Sector + Step filters
   const timeframeCounts = useMemo(() => {
     const counts: Record<Timeframe, number> = {
       D: 0,
@@ -518,7 +585,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       '12M': 0,
     };
     for (const r of rows) {
-      if (!matchesIndexFilter(r)) continue;
+      if (!matchesIndexFilter(r) || !matchesSectorFilter(r)) continue;
       const step = getSetupStepNumber(r.atsState);
       if (step === null) continue;
       if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
@@ -534,20 +601,41 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       }
     }
     return counts;
-  }, [activeStepFilters, matchesIndexFilter, rows, timeframeScope]);
+  }, [
+    activeStepFilters,
+    matchesIndexFilter,
+    matchesSectorFilter,
+    rows,
+    timeframeScope,
+  ]);
 
   const activeBuySellCounts = useMemo(() => {
     let buy = 0;
     let sell = 0;
     for (const r of rows) {
-      if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
-      if (isAnyStepState(r.atsState)) {
-        if (r.setupSide === 'BUY') buy++;
-        else if (r.setupSide === 'SELL') sell++;
+      if (
+        !matchesIndexFilter(r) ||
+        !matchesSectorFilter(r) ||
+        !matchesTimeframeFilter(r)
+      ) {
+        continue;
       }
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      if (r.setupSide === 'BUY') buy++;
+      else if (r.setupSide === 'SELL') sell++;
     }
     return { buy, sell };
-  }, [matchesIndexFilter, matchesTimeframeFilter, rows]);
+  }, [
+    activeStepFilters,
+    matchesIndexFilter,
+    matchesSectorFilter,
+    matchesTimeframeFilter,
+    rows,
+  ]);
 
   const sortedRows = useMemo(
     () => [...rows].sort((a, b) => compareScreenerResults(a, b, activeSort)),
@@ -558,6 +646,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     const query = tableSearch.trim().toUpperCase();
     return sortedRows.filter((r) => {
       if (!matchesIndexFilter(r)) return false;
+      if (!matchesSectorFilter(r)) return false;
       if (!matchesTimeframeFilter(r)) return false;
 
       if (activeStepFilters.length > 0) {
@@ -588,7 +677,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           r.bbExitTimeframe && r.highestHtfTimeframe
             ? `${r.bbExitTimeframe} ${r.highestHtfTimeframe} ${r.bbExitTimeframe}->${r.highestHtfTimeframe}`
             : '';
-        const hay = `${r.symbol} ${r.displaySymbol} ${r.name || ''} ${
+        const secStr =
+          r.category === 'stocks' ? getStockSector(r.symbol, r.sector) || '' : '';
+        const hay = `${r.symbol} ${r.displaySymbol} ${r.name || ''} ${secStr} ${
           r.atsState
         } ${tfPair} ${matchedStr} ${r.activeWallLabel} ${
           r.thesisHeadline
@@ -600,16 +691,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   }, [
     activeStepFilters,
     matchesIndexFilter,
+    matchesSectorFilter,
     matchesTimeframeFilter,
     sortedRows,
     tableSearch,
     uiPreferences.directionFilter,
   ]);
-
-  const topActiveSetups = useMemo(
-    () => filteredRows.filter((r) => isAnyStepState(r.atsState)).slice(0, 6),
-    [filteredRows]
-  );
 
   const displayedRows = filteredRows.slice(0, visibleLimit);
   const progressPct =
@@ -619,9 +706,6 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
   const presetsForCategory = UNIVERSE_PRESETS[activeCategory];
   const corePresets = presetsForCategory.filter((p) => p.group !== 'thematic');
-  const thematicPresets = presetsForCategory.filter(
-    (p) => p.group === 'thematic'
-  );
 
   return (
     <div className="space-y-5">
@@ -714,7 +798,33 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 }}
               >
                 <RefreshCw className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                Live Refresh Top 50
+                Refresh Top 50
+              </Button>
+              {filteredRows.length > 0 && filteredRows.length < rows.length && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title="Live rescan only the assets currently matching your active filters (cancellable anytime with Kill Scan)"
+                  onClick={() => {
+                    const syms = filteredRows.map((r) => r.symbol);
+                    void runProgressiveUniverseScan(activeCategory, syms, false);
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5 text-sky-600 dark:text-cyan-400" />
+                  Rescan Filtered ({filteredRows.length.toLocaleString()})
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                title="Live rescan every asset in this universe progressively in batches (press Kill Scan to stop anytime)"
+                onClick={() => {
+                  const allSyms = rows.map((r) => r.symbol);
+                  void runProgressiveUniverseScan(activeCategory, allSyms, false);
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                Rescan All ({rows.length.toLocaleString()})
               </Button>
               {snapshotCache[activeCategory] && (
                 <Button
@@ -760,13 +870,21 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               {progressPct}%)
             </span>
             <span className="text-slate-600 dark:text-zinc-400">
-              Active Plays:{' '}
-              <strong className="text-emerald-700 dark:text-emerald-400">
-                {step2Count} Step 2 Confirmed
+              Steps:{' '}
+              <strong className="text-amber-700 dark:text-amber-400">
+                {step1Count} S1
               </strong>{' '}
               ·{' '}
-              <strong className="text-amber-700 dark:text-amber-400">
-                {step1Count} Step 1 Wall
+              <strong className="text-emerald-700 dark:text-emerald-400">
+                {step2Count} S2
+              </strong>{' '}
+              ·{' '}
+              <strong className="text-sky-700 dark:text-cyan-400">
+                {step3Count} S3
+              </strong>{' '}
+              ·{' '}
+              <strong className="text-violet-700 dark:text-violet-400">
+                {step4Count} S4
               </strong>
             </span>
           </div>
@@ -779,93 +897,173 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         </div>
       )}
 
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="border-emerald-200 bg-gradient-to-br from-white to-emerald-50/60 dark:border-emerald-500/30 dark:from-[#0b0e14] dark:to-emerald-950/20">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                STEP 2 • Reversal Confirmed
-              </p>
-              <p className="mt-1 text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
-                {step2Count}{' '}
-                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
-                  (Conservative · Phase 3)
-                </span>
-              </p>
-            </div>
-            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-400 dark:shadow-[0_0_12px_rgba(16,185,129,0.2)]">
-              <Activity className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* KPI Summary Strip — All 4 Steps Strictly Ordered Step 1 -> Step 2 -> Step 3 -> Step 4 */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => toggleStepFilter(1)}
+            title="Click to toggle Step 1 filter"
+            className="text-left"
+          >
+            <Card
+              className={cn(
+                'transition-all hover:-translate-y-0.5 cursor-pointer border-amber-200 bg-gradient-to-br from-white to-amber-50/60 dark:border-amber-500/35 dark:from-[#0b0e14] dark:to-amber-950/20',
+                activeStepFilters.includes(1) &&
+                  'ring-2 ring-amber-500 border-amber-500 dark:ring-amber-400 dark:border-amber-400'
+              )}
+            >
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    STEP 1 • The Wall
+                  </p>
+                  <p className="mt-1 text-2xl font-black font-mono text-amber-700 dark:text-amber-400">
+                    {step1Count}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
+                      (Aggressive · Phase 2)
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-700 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-400 dark:shadow-[0_0_12px_rgba(245,158,11,0.2)]">
+                  <Layers className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
 
-        <Card className="border-amber-200 bg-gradient-to-br from-white to-amber-50/60 dark:border-amber-500/35 dark:from-[#0b0e14] dark:to-amber-950/20">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                STEP 1 • The Wall
-              </p>
-              <p className="mt-1 text-2xl font-black font-mono text-amber-700 dark:text-amber-400">
-                {step1Count}{' '}
-                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
-                  (Aggressive · Phase 2)
-                </span>
-              </p>
-            </div>
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-700 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-400 dark:shadow-[0_0_12px_rgba(245,158,11,0.2)]">
-              <Layers className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+          <button
+            type="button"
+            onClick={() => toggleStepFilter(2)}
+            title="Click to toggle Step 2 filter"
+            className="text-left"
+          >
+            <Card
+              className={cn(
+                'transition-all hover:-translate-y-0.5 cursor-pointer border-emerald-200 bg-gradient-to-br from-white to-emerald-50/60 dark:border-emerald-500/30 dark:from-[#0b0e14] dark:to-emerald-950/20',
+                activeStepFilters.includes(2) &&
+                  'ring-2 ring-emerald-500 border-emerald-500 dark:ring-emerald-400 dark:border-emerald-400'
+              )}
+            >
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    STEP 2 • Reversal Confirmed
+                  </p>
+                  <p className="mt-1 text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
+                    {step2Count}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
+                      (Conservative · Phase 3)
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-400 dark:shadow-[0_0_12px_rgba(16,185,129,0.2)]">
+                  <Activity className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
 
-        <Card className="border-sky-200 bg-gradient-to-br from-white to-sky-50/50 dark:border-cyan-500/25 dark:from-[#0b0e14] dark:to-cyan-950/15">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                Active BUY vs SELL Flow
-              </p>
-              <p className="mt-1 text-2xl font-black font-mono text-slate-900 dark:text-white">
-                <span className="text-emerald-700 dark:text-emerald-400">
-                  {activeBuySellCounts.buy}B
-                </span>
-                <span className="text-slate-300 dark:text-zinc-600 mx-1.5">
-                  /
-                </span>
-                <span className="text-rose-700 dark:text-rose-400">
-                  {activeBuySellCounts.sell}S
-                </span>
-              </p>
-            </div>
-            <div className="rounded-lg bg-sky-50 border border-sky-200 p-2.5 text-sky-700 dark:bg-cyan-500/15 dark:border-cyan-500/35 dark:text-cyan-400">
-              <ArrowUpRight className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+          <button
+            type="button"
+            onClick={() => toggleStepFilter(3)}
+            title="Click to toggle Step 3 filter"
+            className="text-left"
+          >
+            <Card
+              className={cn(
+                'transition-all hover:-translate-y-0.5 cursor-pointer border-sky-200 bg-gradient-to-br from-white to-sky-50/60 dark:border-cyan-500/30 dark:from-[#0b0e14] dark:to-cyan-950/20',
+                activeStepFilters.includes(3) &&
+                  'ring-2 ring-sky-500 border-sky-500 dark:ring-cyan-400 dark:border-cyan-400'
+              )}
+            >
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    STEP 3 • TP1 (M7) Hit
+                  </p>
+                  <p className="mt-1 text-2xl font-black font-mono text-sky-700 dark:text-cyan-400">
+                    {step3Count}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
+                      (Bille 1 · M7 Target)
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-lg bg-sky-50 border border-sky-200 p-2.5 text-sky-700 dark:bg-cyan-500/15 dark:border-cyan-500/40 dark:text-cyan-400 dark:shadow-[0_0_12px_rgba(34,211,238,0.2)]">
+                  <Target className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
 
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                Tape Coverage
-              </p>
-              <p className="mt-1 text-2xl font-black font-mono text-slate-900 dark:text-white">
-                {rows.length}{' '}
-                <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
-                  Assets Scanned
-                </span>
-              </p>
-              <p className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
-                {scannedTimestamp
-                  ? `Updated ${new Date(scannedTimestamp).toLocaleTimeString()}`
-                  : 'Scanning...'}
-              </p>
-            </div>
-            <div className="rounded-lg bg-slate-100 border border-slate-200 p-2.5 text-amber-600 dark:bg-zinc-800/80 dark:border-zinc-700 dark:text-amber-400">
-              <Target className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+          <button
+            type="button"
+            onClick={() => toggleStepFilter(4)}
+            title="Click to toggle Step 4 filter"
+            className="text-left"
+          >
+            <Card
+              className={cn(
+                'transition-all hover:-translate-y-0.5 cursor-pointer border-violet-200 bg-gradient-to-br from-white to-violet-50/60 dark:border-violet-500/30 dark:from-[#0b0e14] dark:to-violet-950/20',
+                activeStepFilters.includes(4) &&
+                  'ring-2 ring-violet-500 border-violet-500 dark:ring-violet-400 dark:border-violet-400'
+              )}
+            >
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    STEP 4 • TP2 (M20) Hit
+                  </p>
+                  <p className="mt-1 text-2xl font-black font-mono text-violet-700 dark:text-violet-400">
+                    {step4Count}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
+                      (Bille 2 · M20 Target)
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-lg bg-violet-50 border border-violet-200 p-2.5 text-violet-700 dark:bg-violet-500/15 dark:border-violet-500/40 dark:text-violet-400 dark:shadow-[0_0_12px_rgba(167,139,250,0.2)]">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
+        </div>
+
+        {/* Compact Tape Telemetry Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3.5 py-2 font-mono text-xs text-slate-600 dark:border-zinc-800/80 dark:bg-[#090c12] dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Flow:{' '}
+              <strong className="text-emerald-700 dark:text-emerald-400">
+                {activeBuySellCounts.buy} BUY
+              </strong>{' '}
+              <span className="text-slate-300 dark:text-zinc-600">/</span>{' '}
+              <strong className="text-rose-700 dark:text-rose-400">
+                {activeBuySellCounts.sell} SELL
+              </strong>
+            </span>
+            <span className="text-slate-300 dark:text-zinc-700">|</span>
+            <span>
+              Total Active (S1–S4):{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {step1Count + step2Count + step3Count + step4Count}
+              </strong>
+            </span>
+            <span className="text-slate-300 dark:text-zinc-700">|</span>
+            <span>
+              Showing:{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {filteredRows.length.toLocaleString()}
+              </strong>{' '}
+              of {rows.length.toLocaleString()} scanned
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-zinc-500">
+            {scannedTimestamp
+              ? `Updated ${new Date(scannedTimestamp).toLocaleTimeString()}`
+              : 'Scanning...'}
+          </span>
+        </div>
       </div>
 
       {/* Universe Selector + State Filter + Sort Controls */}
@@ -929,31 +1127,51 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </form>
         </div>
 
-        {/* 14 Thematic Stock Lists (.itf Sectors) */}
-        {thematicPresets.length > 0 && (
+        {/* Real GICS Sector Filter Across ALL Stocks (S&P 500 + STOXX 600 + Russell 2000) */}
+        {activeCategory === 'stocks' && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 dark:border-zinc-800/80 pt-2.5">
-            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mr-1">
-              14 Sector Plays:
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mr-0.5">
+              Sector:
             </span>
-            {thematicPresets.map((preset) => {
-              const active = currentPresetId === preset.id;
+            <button
+              type="button"
+              onClick={() => clearSectorFilters()}
+              className={cn(
+                'rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold transition-colors',
+                activeSectorFilters.length === 0
+                  ? 'border-slate-900 bg-slate-900 text-white shadow-sm dark:border-zinc-100 dark:bg-zinc-100 dark:text-black'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-800 dark:bg-[#0d111a] dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-100'
+              )}
+            >
+              All Sectors
+            </button>
+            {ALL_STOCK_SECTORS.map((sector) => {
+              const isOn = activeSectorFilters.includes(sector);
+              const count = sectorActiveCounts[sector] ?? 0;
               return (
                 <button
-                  key={preset.id}
+                  key={sector}
                   type="button"
-                  title={preset.description}
-                  onClick={() => {
-                    if (isScanning) stopActiveScan();
-                    setUniversePreset(activeCategory, preset.id);
-                  }}
+                  title={`Filter all stocks in ${sector} (${count} active setup${count === 1 ? '' : 's'})`}
+                  onClick={() => toggleSectorFilter(sector)}
                   className={cn(
-                    'rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors',
-                    active
-                      ? 'border-sky-500 bg-sky-50 text-sky-900 font-bold shadow-sm dark:border-cyan-400/70 dark:bg-cyan-500/15 dark:text-cyan-300'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-800 dark:bg-[#0d111a] dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-100'
+                    'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold transition-colors',
+                    isOn
+                      ? 'border-sky-600 bg-sky-600 text-white shadow-sm dark:border-cyan-400 dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_10px_rgba(34,211,238,0.28)]'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-zinc-800 dark:bg-[#0d111a] dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-white'
                   )}
                 >
-                  {preset.label}
+                  <span>{SECTOR_SHORT_LABELS[sector]}</span>
+                  <span
+                    className={cn(
+                      'rounded px-1 font-mono text-[10px] font-extrabold',
+                      isOn
+                        ? 'bg-sky-800/70 text-white dark:bg-black/25 dark:text-black'
+                        : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-cyan-300'
+                    )}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
@@ -1263,7 +1481,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               <Input
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
-                placeholder="Filter ticker or state..."
+                placeholder="Filter ticker, sector or state..."
                 className="h-7 pl-8 text-xs font-mono"
               />
             </div>
@@ -1275,117 +1493,6 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-mono text-xs text-amber-900 dark:border-amber-500/45 dark:bg-amber-500/10 dark:text-amber-200">
           <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>{scanError}</span>
-        </div>
-      )}
-
-      {/* Active Setups Spotlight Strip (Step 2 & Step 1) */}
-      {topActiveSetups.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              High-Conviction Spotlight — Step 2 Confirmed &amp; Step 1 Wall
-            </h2>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-500">
-              Click any card to launch 6-Pane Terminal
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            {topActiveSetups.map((hit) => {
-              const isSell = hit.setupSide === 'SELL';
-              const badgeInfo = getStateBadgeStyle(hit.atsState, hit.setupSide);
-              return (
-                <button
-                  key={hit.symbol}
-                  type="button"
-                  onClick={() => onSelectCandidate(hit.symbol, hit.category)}
-                  className={cn(
-                    'flex flex-col justify-between rounded-xl border p-3 text-left transition-all shadow-sm hover:-translate-y-0.5 bg-white dark:bg-[#0b0e14]',
-                    hit.atsState === 'STEP 2: REVERSAL CONFIRMED'
-                      ? isSell
-                        ? 'border-rose-300 bg-rose-50/40 hover:border-rose-500 dark:border-rose-500/45 dark:bg-gradient-to-b dark:from-rose-950/25 dark:to-[#0b0e14] dark:hover:border-rose-400 dark:hover:shadow-[0_0_20px_rgba(244,63,94,0.2)]'
-                        : 'border-emerald-300 bg-emerald-50/40 hover:border-emerald-500 dark:border-emerald-500/45 dark:bg-gradient-to-b dark:from-emerald-950/25 dark:to-[#0b0e14] dark:hover:border-emerald-400 dark:hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
-                      : 'border-amber-300 bg-amber-50/40 hover:border-amber-500 dark:border-amber-500/45 dark:bg-gradient-to-b dark:from-amber-950/25 dark:to-[#0b0e14] dark:hover:border-amber-400 dark:hover:shadow-[0_0_20px_rgba(245,158,11,0.2)]'
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-1.5 w-full">
-                    <span className="font-mono text-sm font-black text-slate-950 dark:text-white truncate">
-                      {hit.displaySymbol}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span
-                        title={`Score ${hit.setupConfidenceScore}/100 (TF ${hit.scoreBreakdown?.timeframePts ?? 0}/30 · S/R ${hit.scoreBreakdown?.srCountPts ?? 0}/30 · Didi ${hit.scoreBreakdown?.earlinessPts ?? 0}/20 · BB Div ${hit.scoreBreakdown?.bbDivergencePts ?? 0}/20)`}
-                        className={cn(
-                          'rounded px-1.5 py-0.5 font-mono text-[10px] font-black',
-                          hit.setupConfidenceScore >= 75
-                            ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black'
-                            : hit.setupConfidenceScore >= 50
-                            ? 'bg-amber-500 text-black'
-                            : 'bg-slate-700 text-white dark:bg-zinc-700 dark:text-zinc-100'
-                        )}
-                      >
-                        {hit.setupConfidenceScore}/100
-                      </span>
-                      <Badge
-                        variant={isSell ? 'resistance' : 'support'}
-                        className="text-[9px] px-1.5 py-0 font-mono font-bold"
-                      >
-                        {hit.setupSide}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1">
-                    {hit.bbExitTimeframe && hit.highestHtfTimeframe && (
-                      <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-amber-300">
-                        {hit.bbExitTimeframe} BB → {hit.highestHtfTimeframe}
-                      </span>
-                    )}
-                    <Badge
-                      variant={badgeInfo.variant}
-                      className="text-[9px] px-1.5 py-0 font-mono font-bold"
-                    >
-                      {hit.atsState === 'STEP 4: TP2 (M20) HIT'
-                        ? 'STEP 4'
-                        : hit.atsState === 'STEP 3: TP1 (M7) HIT'
-                        ? 'STEP 3'
-                        : hit.atsState === 'STEP 2: REVERSAL CONFIRMED'
-                        ? 'STEP 2'
-                        : 'STEP 1'}
-                    </Badge>
-                  </div>
-
-                  {hit.matchedHtfLevels && hit.matchedHtfLevels.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {hit.matchedHtfLevels.slice(0, 2).map((lvl, idx) => (
-                        <span
-                          key={`${lvl.label}-${idx}`}
-                          className="rounded border border-slate-200 bg-white/90 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-700 dark:border-zinc-700/90 dark:bg-[#111623] dark:text-zinc-300"
-                        >
-                          {lvl.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-slate-600 dark:text-zinc-400 w-full">
-                    <span className="font-bold text-slate-900 dark:text-zinc-100">
-                      {hit.ClusterDensityCount}{' '}
-                      {isSell
-                        ? hit.ClusterDensityCount === 1
-                          ? 'Res'
-                          : 'Res'
-                        : hit.ClusterDensityCount === 1
-                        ? 'Sup'
-                        : 'Sups'}
-                    </span>
-                    <span className="text-rose-700 dark:text-rose-400 font-bold">
-                      Didi {hit.RiskToDidi.toFixed(2)}%
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
         </div>
       )}
 
@@ -1500,10 +1607,19 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             )}
                           </div>
                           {row.name && (
-                            <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-[145px]">
+                            <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-[155px]">
                               {row.name}
                             </p>
                           )}
+                          {row.category === 'stocks' &&
+                            (() => {
+                              const sec = getStockSector(row.symbol, row.sector);
+                              return sec ? (
+                                <span className="mt-0.5 inline-block rounded border border-slate-200 bg-slate-50 px-1.5 py-0 font-mono text-[9px] font-semibold text-slate-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400">
+                                  {SECTOR_SHORT_LABELS[sec]}
+                                </span>
+                              ) : null;
+                            })()}
                           <div className="mt-1 flex items-center gap-1.5 font-mono text-xs">
                             <span className="text-slate-900 dark:text-zinc-100 font-bold">
                               {formatPrice(row.livePrice, row.category)}
