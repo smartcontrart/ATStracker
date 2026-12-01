@@ -194,17 +194,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={onToggleGravityFlip}
                 title={
                   gravityFlipped
-                    ? 'Click (or press Esc) to restore gravity'
-                    : 'Click to flip gravity 180° — stonks only go up'
+                    ? 'Click (or press Esc) to restore SmartBerg'
+                    : 'Degens Anonymous Support Group — Click for emergency portfolio recovery'
                 }
                 className={cn(
-                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider transition-all hover:scale-105 active:scale-95 cursor-pointer',
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-tight transition-all hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap',
                   gravityFlipped
                     ? 'bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.6)] animate-pulse'
-                    : 'bg-amber-500 text-black shadow-sm hover:bg-amber-400 dark:shadow-[0_0_10px_rgba(245,158,11,0.45)]'
+                    : 'border border-amber-400/70 bg-amber-100/80 text-amber-900 hover:bg-amber-200 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25'
                 )}
               >
-                {gravityFlipped ? '🙃 180°' : 'DEGEN'}
+                {gravityFlipped ? '🙃 SOS' : 'Degen Anon'}
               </button>
             </div>
             <p className="font-mono text-[9px] tracking-tight text-slate-500 dark:text-zinc-400">

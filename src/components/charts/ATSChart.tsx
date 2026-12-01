@@ -795,7 +795,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col rounded-xl border bg-white dark:bg-[#0b0e14] overflow-hidden transition-all shadow-sm dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]',
+        'sb-chart-pane flex flex-col rounded-xl border bg-white dark:bg-[#0b0e14] overflow-hidden transition-all shadow-sm dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]',
         wallHighlightType === 'RESISTANCE'
           ? 'border-rose-400 ring-1 ring-rose-300 dark:border-rose-500/80 dark:ring-rose-500/40 dark:shadow-[0_0_18px_rgba(244,63,94,0.2)]'
           : isHighlightedWallTimeframe || wallHighlightType === 'SUPPORT'
@@ -804,7 +804,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
       )}
     >
       {/* Compact Timeframe Header + Setup 1-2-3-4 Status */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-[#0f131d]">
+      <div className="sb-chart-header flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-[#0f131d]">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex h-5 items-center rounded bg-amber-500 px-1.5 font-mono text-xs font-black text-black">
             {data.timeframe}
@@ -884,7 +884,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
       </div>
 
       {/* Synchronized OHLC + M7/M20 HUD Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 bg-white px-3 py-1 text-[11px] font-mono text-slate-500 dark:border-zinc-800/90 dark:bg-[#0a0d14] dark:text-zinc-400">
+      <div className="sb-chart-hud flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-slate-100 bg-white px-3 py-1 text-[11px] font-mono text-slate-500 dark:border-zinc-800/90 dark:bg-[#0a0d14] dark:text-zinc-400">
         <div className="flex items-center gap-2 truncate">
           <span className="text-amber-700 dark:text-amber-300 font-bold">
             {hudBar ? hudBar.bucketKey : '—'}
@@ -948,7 +948,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
       {/* TradingView Lightweight Chart Canvas + Measure Ruler Overlay */}
       <div
         className={cn(
-          'relative w-full flex-1 bg-white select-none',
+          'sb-chart-canvas relative w-full flex-1 bg-white select-none',
           isExpanded ? 'min-h-[540px]' : 'min-h-[265px]',
           measureMode && 'cursor-crosshair'
         )}

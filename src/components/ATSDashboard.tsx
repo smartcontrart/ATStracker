@@ -1,15 +1,20 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Moon, RotateCcw, Sun } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChartsView } from '@/components/charts/ChartsView';
+import {
+  type DegenSupportPhase,
+  DegenSupportSequence,
+  openMcDonaldsDraftEmail,
+} from '@/components/easter-egg/DegenSupportSequence';
 import { KonamiYoloOverlay } from '@/components/easter-egg/KonamiYoloOverlay';
 import { YoloFallingKnifeButton } from '@/components/easter-egg/YoloFallingKnifeModal';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ScreenerView } from '@/components/screener/ScreenerView';
 import { compareScreenerResults } from '@/lib/atsScreener';
+import { cn } from '@/lib/utils';
 import { type ActiveDashboardView, useATSStore } from '@/store/useATSStore';
 import type { AssetCategory, ScreenerResult } from '@/types/ats';
 
@@ -37,32 +42,206 @@ export const ATSDashboard: React.FC = () => {
     finishCategoryScan,
   } = useATSStore();
 
-  const [gravityFlipped, setGravityFlipped] = useState(false);
+  const [degenPhase, setDegenPhase] = useState<DegenSupportPhase>('idle');
   const [flipOriginY, setFlipOriginY] = useState<string>('50vh');
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const sequenceTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const gravityAnimationsRef = useRef<Animation[]>([]);
 
-  const handleToggleGravityFlip = useCallback(() => {
-    setGravityFlipped((prev) => {
-      if (!prev && typeof window !== 'undefined') {
-        const viewportCenterY = Math.round(
-          window.scrollY + window.innerHeight / 2
-        );
-        setFlipOriginY(`${viewportCenterY}px`);
+  const clearDegenEffects = useCallback(() => {
+    for (const t of sequenceTimersRef.current) clearTimeout(t);
+    sequenceTimersRef.current = [];
+    for (const anim of gravityAnimationsRef.current) {
+      try {
+        anim.cancel();
+      } catch {
+        // Already stopped
       }
-      return !prev;
-    });
+    }
+    gravityAnimationsRef.current = [];
   }, []);
 
-  // Press Escape to restore gravity if flipped 180°
+  const handleResetDegenSequence = useCallback(() => {
+    clearDegenEffects();
+    setDegenPhase('idle');
+  }, [clearDegenEffects]);
+
+  // Drop every visible element under real gravity inside the 180°-rotated shell,
+  // stopping each element precisely when it hits the bottom edge of the browser window.
+  const triggerWindowFloorGravity = useCallback((): number => {
+    const shell = shellRef.current;
+    if (!shell || typeof window === 'undefined') return 1200;
+
+    const SELECTOR = [
+      '.sb-chart-header',
+      '.sb-chart-hud',
+      '.sb-chart-canvas',
+      'aside nav button',
+      'aside .space-y-1 > button',
+      'main table tbody tr',
+      'main > div > .grid > *',
+      'main > div > div > .grid > *',
+      'main > div > div:first-child > div',
+      'main > div > div',
+    ].join(', ');
+
+    const rawNodes = Array.from(
+      shell.querySelectorAll<HTMLElement>(SELECTOR)
+    );
+    const uniqueNodes = Array.from(new Set(rawNodes));
+
+    // Keep only non-overlapping leaf targets so parents never double-translate their children
+    const leafNodes = uniqueNodes.filter(
+      (el) => !uniqueNodes.some((other) => other !== el && el.contains(other))
+    );
+
+    const viewportH = window.innerHeight;
+    const floorY = viewportH - 6;
+    let maxLandingMs = 900;
+
+    const anims: Animation[] = [];
+
+    leafNodes.forEach((el, idx) => {
+      const rect = el.getBoundingClientRect();
+      // Only animate elements currently visible in the viewport
+      if (rect.width === 0 || rect.height === 0) return;
+      if (rect.bottom < -20 || rect.top > viewportH + 20) return;
+
+      // Subtle tilt: wider elements (charts/cards) tilt gently so corners rest cleanly on the window floor
+      const maxTilt = rect.width > 260 ? 6 : 13;
+      const tiltDeg =
+        ((idx % 2 === 0 ? 1 : -1) * (2 + ((idx * 37) % 100) / 100 * (maxTilt - 2)));
+      const driftX = (idx % 2 === 0 ? -1 : 1) * (4 + ((idx * 19) % 18));
+
+      // Account for tilted corner overhang so lowest corner touches the exact bottom of the window
+      const cornerOverhang =
+        Math.abs(Math.sin((tiltDeg * Math.PI) / 180)) * (rect.width * 0.45);
+      const fallPx = Math.max(0, floorY - rect.bottom - cornerOverhang);
+
+      // Inside a rotate(180deg) container, local -Y moves visually DOWN toward window bottom
+      const localDropY = -fallPx;
+      const bounceBackY = localDropY + Math.min(26, fallPx * 0.085);
+      const tinySettleY = localDropY + Math.min(8, fallPx * 0.025);
+
+      // Physics-inspired fall duration: t ~ sqrt(2d/g)
+      const fallDurMs = Math.round(420 + Math.sqrt(Math.max(40, fallPx)) * 34);
+      const delayMs = Math.round((idx % 7) * 55 + Math.random() * 140);
+      const totalMs = delayMs + fallDurMs;
+      if (totalMs > maxLandingMs) maxLandingMs = totalMs;
+
+      const anim = el.animate(
+        [
+          {
+            transform: 'translate3d(0px, 0px, 0px) rotate(0deg)',
+            easing: 'cubic-bezier(0.55, 0.055, 0.675, 0.19)',
+            offset: 0,
+          },
+          {
+            transform: `translate3d(${driftX}px, ${localDropY}px, 0px) rotate(${tiltDeg}deg)`,
+            easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+            offset: 0.78,
+          },
+          {
+            transform: `translate3d(${driftX * 1.05}px, ${bounceBackY}px, 0px) rotate(${tiltDeg * 0.85}deg)`,
+            easing: 'cubic-bezier(0.55, 0.055, 0.675, 0.19)',
+            offset: 0.89,
+          },
+          {
+            transform: `translate3d(${driftX * 1.08}px, ${localDropY}px, 0px) rotate(${tiltDeg * 1.02}deg)`,
+            easing: 'ease-out',
+            offset: 0.95,
+          },
+          {
+            transform: `translate3d(${driftX * 1.08}px, ${tinySettleY}px, 0px) rotate(${tiltDeg}deg)`,
+            easing: 'ease-in',
+            offset: 0.975,
+          },
+          {
+            transform: `translate3d(${driftX * 1.08}px, ${localDropY}px, 0px) rotate(${tiltDeg}deg)`,
+            offset: 1,
+          },
+        ],
+        {
+          duration: fallDurMs,
+          delay: delayMs,
+          fill: 'forwards',
+        }
+      );
+
+      anims.push(anim);
+    });
+
+    gravityAnimationsRef.current = anims;
+    return maxLandingMs;
+  }, []);
+
+  const handleTriggerDegenSupport = useCallback(() => {
+    if (degenPhase !== 'idle') {
+      handleResetDegenSequence();
+      return;
+    }
+
+    clearDegenEffects();
+    if (typeof window !== 'undefined') {
+      const viewportCenterY = Math.round(
+        window.scrollY + window.innerHeight / 2
+      );
+      setFlipOriginY(`${viewportCenterY}px`);
+    }
+
+    // 1) 4-second "Fixing your portfolio..." loading bar
+    setDegenPhase('loading');
+
+    // 2) At 4.0s: flip the entire screen 180° upside down (700ms transition)
+    const tFlip = setTimeout(() => {
+      setDegenPhase('flipped');
+    }, 4000);
+
+    // 3) At 4.78s (right after 180° flip finishes): detach & drop elements to the exact window floor
+    const tShatter = setTimeout(() => {
+      setDegenPhase('shattered');
+      const maxLandingMs = triggerWindowFloorGravity();
+
+      // 4) Pause exactly 2.0 seconds AFTER the last element touches the bottom of the window,
+      //    then show fatal error modal & open the computer's email app with McDonald's draft
+      const tCrash = setTimeout(() => {
+        setDegenPhase('crashed');
+        openMcDonaldsDraftEmail();
+      }, maxLandingMs + 2000);
+
+      sequenceTimersRef.current.push(tCrash);
+    }, 4780);
+
+    sequenceTimersRef.current = [tFlip, tShatter];
+  }, [
+    clearDegenEffects,
+    degenPhase,
+    handleResetDegenSequence,
+    triggerWindowFloorGravity,
+  ]);
+
   useEffect(() => {
-    if (!gravityFlipped) return;
+    return () => clearDegenEffects();
+  }, [clearDegenEffects]);
+
+  // Press Escape at any time to abort / restore gravity
+  useEffect(() => {
+    if (degenPhase === 'idle') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setGravityFlipped(false);
+        handleResetDegenSequence();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gravityFlipped]);
+  }, [degenPhase, handleResetDegenSequence]);
+
+  const isScreenFlipped =
+    degenPhase === 'flipped' ||
+    degenPhase === 'shattered' ||
+    degenPhase === 'crashed';
+  const isScreenShattered =
+    degenPhase === 'shattered' || degenPhase === 'crashed';
 
   // Apply persisted Dark / Day theme class on <html>
   useEffect(() => {
@@ -225,20 +404,28 @@ export const ATSDashboard: React.FC = () => {
   return (
     <>
       <KonamiYoloOverlay />
+      <DegenSupportSequence
+        phase={degenPhase}
+        onReset={handleResetDegenSequence}
+      />
 
       <div
+        ref={shellRef}
         style={{
           transformOrigin: `50% ${flipOriginY}`,
-          transform: gravityFlipped ? 'rotate(180deg)' : 'rotate(0deg)',
+          transform: isScreenFlipped ? 'rotate(180deg)' : 'rotate(0deg)',
         }}
-        className="flex min-h-screen flex-col text-slate-900 dark:text-zinc-100 lg:flex-row transition-transform duration-700 ease-in-out"
+        className={cn(
+          'flex min-h-screen flex-col text-slate-900 dark:text-zinc-100 lg:flex-row transition-transform duration-700 ease-in-out',
+          isScreenShattered && 'degen-gravity-shells'
+        )}
       >
         <Sidebar
           onNavigateView={handleNavigateView}
           onSelectAsset={handleSelectCandidate}
           onSwitchCategory={handleSwitchCategory}
-          gravityFlipped={gravityFlipped}
-          onToggleGravityFlip={handleToggleGravityFlip}
+          gravityFlipped={degenPhase !== 'idle'}
+          onToggleGravityFlip={handleTriggerDegenSupport}
         />
 
       <div className="flex flex-1 flex-col min-w-0">
@@ -313,36 +500,6 @@ export const ATSDashboard: React.FC = () => {
         </main>
       </div>
       </div>
-
-      {/* Right-Side-Up Floating Toast When Gravity Is Flipped 180° */}
-      {gravityFlipped &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            style={{ zIndex: 99990 }}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 flex flex-wrap items-center gap-3 rounded-xl border-2 border-amber-400 bg-[#0b0e14]/95 px-4 py-2.5 font-mono text-xs text-zinc-100 shadow-[0_0_32px_rgba(245,158,11,0.4)] backdrop-blur-md"
-          >
-            <span className="text-base leading-none">🙃</span>
-            <div>
-              <span className="font-black text-amber-400">
-                FIXED YOUR PORTFOLIO
-              </span>
-              <span className="mx-1.5 text-zinc-500">—</span>
-              <span className="font-semibold text-emerald-400">
-                Stonks only go up now.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setGravityFlipped(false)}
-              className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-black text-black transition-colors hover:bg-amber-400"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Flip Back (Esc)
-            </button>
-          </div>,
-          document.body
-        )}
     </>
   );
 };
