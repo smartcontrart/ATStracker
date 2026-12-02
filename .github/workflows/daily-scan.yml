@@ -2,8 +2,9 @@ name: Daily ATS Market Scan (S&P 500 + STOXX 600 + Russell 2000 + Crypto + FX)
 
 on:
   schedule:
-    # Monday-Friday at 21:30 UTC (after both European & US market closes)
-    - cron: '30 21 * * 1-5'
+    # Monday-Friday at 8:00 PM EST (9:00 PM EDT) = 01:00 UTC Tuesday-Saturday
+    # Runs after US regular close (4:00 PM ET) & after-hours (8:00 PM ET), well before STOXX 600 opens (3:00 AM ET)
+    - cron: '0 1 * * 2-6'
   workflow_dispatch:
     inputs:
       categories:
