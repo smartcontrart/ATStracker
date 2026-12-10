@@ -14,6 +14,7 @@ import { YoloFallingKnifeButton } from '@/components/easter-egg/YoloFallingKnife
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ScreenerView } from '@/components/screener/ScreenerView';
 import { compareScreenerResults } from '@/lib/atsScreener';
+import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
 import { cn } from '@/lib/utils';
 import { type ActiveDashboardView, useATSStore } from '@/store/useATSStore';
 import type { AssetCategory, ScreenerResult } from '@/types/ats';
@@ -36,11 +37,16 @@ export const ATSDashboard: React.FC = () => {
     watchlists,
     screenerResults,
     screenerLoading,
+    snapshotChecked,
+    loadSnapshot,
+    markSnapshotChecked,
     getActiveSymbolsForCategory,
     startCategoryScan,
     appendScreenerBatch,
     finishCategoryScan,
   } = useATSStore();
+
+  const warmupInFlightRef = useRef<Set<AssetCategory>>(new Set());
 
   const [degenPhase, setDegenPhase] = useState<DegenSupportPhase>('idle');
   const [flipOriginY, setFlipOriginY] = useState<string>('50vh');
@@ -276,58 +282,76 @@ export const ATSDashboard: React.FC = () => {
   }, [searchParams]);
 
   // Background warmup when starting directly on the 6-Chart Page so Sidebar Top Hit List
-  // and Quick Switch tickers always display live Confidence Scores
+  // and Quick Switch tickers always load the full ranked snapshot (falling back to live warmup).
   useEffect(() => {
     if (activeView !== 'charts') return;
+    const category = activeCategory;
     if (
-      screenerResults[activeCategory].length > 0 ||
-      screenerLoading[activeCategory]
+      screenerResults[category].length > 0 ||
+      screenerLoading[category] ||
+      warmupInFlightRef.current.has(category)
     ) {
       return;
     }
 
-    let cancelled = false;
-    const warmupSymbols = getActiveSymbolsForCategory(activeCategory).slice(
-      0,
-      25
-    );
-    if (warmupSymbols.length === 0) return;
+    warmupInFlightRef.current.add(category);
 
-    startCategoryScan(activeCategory, warmupSymbols.length, false);
-    const qs = new URLSearchParams({
-      category: activeCategory,
-      symbols: warmupSymbols.join(','),
-    });
+    (async () => {
+      try {
+        if (!snapshotChecked[category]) {
+          try {
+            const snapRes = await fetch(
+              `/api/snapshot?category=${encodeURIComponent(category)}`
+            );
+            if (snapRes.ok) {
+              const snapJson = await snapRes.json();
+              if (snapJson?.available) {
+                const decoded = decodeCompactSnapshot(snapJson);
+                if (decoded.results.length > 0) {
+                  loadSnapshot(category, {
+                    scannedAt: decoded.scannedAt || new Date().toISOString(),
+                    universes: decoded.universes || {},
+                    results: decoded.results,
+                  });
+                  return;
+                }
+              }
+            }
+          } catch {
+            // Fall through to live warmup
+          }
+          markSnapshotChecked(category);
+        }
 
-    fetch(`/api/screener?${qs.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (cancelled || !json) return;
-        appendScreenerBatch(
-          activeCategory,
-          (json.results || []) as ScreenerResult[],
-          warmupSymbols.length,
-          warmupSymbols.length
-        );
-        finishCategoryScan(activeCategory, null);
-      })
-      .catch(() => {
-        if (!cancelled) finishCategoryScan(activeCategory, null);
-      });
+        const warmupSymbols = getActiveSymbolsForCategory(category).slice(0, 25);
+        if (warmupSymbols.length === 0) return;
 
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    activeCategory,
-    activeView,
-    appendScreenerBatch,
-    finishCategoryScan,
-    getActiveSymbolsForCategory,
-    screenerLoading,
-    screenerResults,
-    startCategoryScan,
-  ]);
+        startCategoryScan(category, warmupSymbols.length, false);
+        const qs = new URLSearchParams({
+          category,
+          symbols: warmupSymbols.join(','),
+        });
+
+        try {
+          const res = await fetch(`/api/screener?${qs.toString()}`);
+          const json = res.ok ? await res.json() : null;
+          if (json) {
+            appendScreenerBatch(
+              category,
+              (json.results || []) as ScreenerResult[],
+              warmupSymbols.length,
+              warmupSymbols.length
+            );
+          }
+        } finally {
+          finishCategoryScan(category, null);
+        }
+      } finally {
+        warmupInFlightRef.current.delete(category);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCategory, activeView, screenerResults]);
 
   const handleNavigateView = useCallback(
     (view: ActiveDashboardView) => {
