@@ -291,6 +291,19 @@ export function reScoreScreenerRowWithLiveQuote(
     };
   }
 
+  // If the live quote matches the stored price (e.g. markets closed / fresh snapshot),
+  // keep the exact full-precision snapshot score untouched rather than recomputing.
+  if (
+    row.livePrice > 0 &&
+    Math.abs(livePrice - row.livePrice) / row.livePrice < 0.0001
+  ) {
+    if (nextChange === row.change24hPct) return row;
+    return {
+      ...row,
+      change24hPct: nextChange,
+    };
+  }
+
   const side = row.setupSide;
   const didiPrice = row.didiPrice;
   const riskToDidiPct =

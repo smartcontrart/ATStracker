@@ -225,7 +225,7 @@ export function encodeCompactSnapshot(input: {
         ];
       }
       if (r.matchedHtfLevels && r.matchedHtfLevels.length > 0) {
-        wire.ml = r.matchedHtfLevels.slice(0, 6).map((l) => [
+        wire.ml = r.matchedHtfLevels.map((l) => [
           l.label,
           Math.max(0, ALL_TIMEFRAMES.indexOf(l.timeframe)),
           Math.max(0, LEVEL_KINDS.indexOf(l.kind)),

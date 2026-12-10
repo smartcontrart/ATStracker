@@ -133,11 +133,8 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     snapshotCache,
   } = useATSStore();
 
-  const cachedScreenerEntry = useMemo(() => {
-    const rows =
-      snapshotCache[selectedAsset.category]?.results ??
-      screenerResults[selectedAsset.category] ??
-      [];
+  const snapshotEntry = useMemo(() => {
+    const rows = snapshotCache[selectedAsset.category]?.results ?? [];
     const idx = rows.findIndex(
       (r) =>
         r.symbol === selectedAsset.symbol ||
@@ -147,12 +144,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     const row = rows[idx];
     const rank = isAnyStepState(row.atsState) ? idx + 1 : null;
     return { row, rank };
-  }, [
-    screenerResults,
-    selectedAsset.category,
-    selectedAsset.symbol,
-    snapshotCache,
-  ]);
+  }, [selectedAsset.category, selectedAsset.symbol, snapshotCache]);
+
+  const liveListRank = useMemo(() => {
+    const rows = screenerResults[selectedAsset.category] ?? [];
+    const idx = rows.findIndex(
+      (r) =>
+        r.symbol === selectedAsset.symbol ||
+        r.displaySymbol === selectedAsset.symbol
+    );
+    if (idx < 0) return null;
+    return isAnyStepState(rows[idx].atsState) ? idx + 1 : null;
+  }, [screenerResults, selectedAsset.category, selectedAsset.symbol]);
 
   const snapshotDateShort = useMemo(() => {
     const iso = snapshotCache[selectedAsset.category]?.scannedAt;
@@ -431,20 +434,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               </div>
 
               {((isActiveSetup && payload.screener.setupConfidenceScore > 0) ||
-                (cachedScreenerEntry &&
-                  isAnyStepState(cachedScreenerEntry.row.atsState))) && (
+                (snapshotEntry &&
+                  isAnyStepState(snapshotEntry.row.atsState))) && (
                 <div className="flex flex-col items-end gap-1 font-mono">
-                  {cachedScreenerEntry &&
-                    isAnyStepState(cachedScreenerEntry.row.atsState) && (
+                  {snapshotEntry &&
+                    isAnyStepState(snapshotEntry.row.atsState) && (
                       <div
                         title={`Daily snapshot${
                           snapshotScannedLabel ? ` (${snapshotScannedLabel})` : ''
                         }: Rank ${
-                          cachedScreenerEntry.rank
-                            ? `#${cachedScreenerEntry.rank}`
-                            : '—'
-                        } · ${cachedScreenerEntry.row.setupConfidenceScore}/100 at ${formatPrice(
-                          cachedScreenerEntry.row.livePrice,
+                          snapshotEntry.rank ? `#${snapshotEntry.rank}` : '—'
+                        } · ${snapshotEntry.row.setupConfidenceScore}/100 at ${formatPrice(
+                          snapshotEntry.row.livePrice,
                           payload.category
                         )}. Live quote is now ${formatPrice(
                           payload.livePrice,
@@ -455,18 +456,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                         <span className="uppercase tracking-wider">
                           Snapshot{snapshotDateShort ? ` (${snapshotDateShort})` : ''}
                         </span>
-                        {cachedScreenerEntry.rank !== null && (
-                          <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
-                            #{cachedScreenerEntry.rank}
+                        {snapshotEntry.rank !== null && (
+                          <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
+                            #{snapshotEntry.rank}
                           </span>
                         )}
                         <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200">
-                          {cachedScreenerEntry.row.setupConfidenceScore} / 100
+                          {snapshotEntry.row.setupConfidenceScore} / 100
                         </span>
                         <span className="text-[10px] text-slate-400 dark:text-zinc-500">
                           @{' '}
                           {formatPrice(
-                            cachedScreenerEntry.row.livePrice,
+                            snapshotEntry.row.livePrice,
                             payload.category
                           )}
                         </span>
@@ -477,16 +478,21 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                       Live Conviction
                     </span>
+                    {liveListRank !== null && (
+                      <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                        #{liveListRank}
+                      </span>
+                    )}
                     {isActiveSetup &&
                     payload.screener.setupConfidenceScore > 0 ? (
                       <>
-                        {cachedScreenerEntry &&
-                          isAnyStepState(cachedScreenerEntry.row.atsState) &&
-                          cachedScreenerEntry.row.setupConfidenceScore !==
+                        {snapshotEntry &&
+                          isAnyStepState(snapshotEntry.row.atsState) &&
+                          snapshotEntry.row.setupConfidenceScore !==
                             payload.screener.setupConfidenceScore && (() => {
                             const delta =
                               payload.screener.setupConfidenceScore -
-                              cachedScreenerEntry.row.setupConfidenceScore;
+                              snapshotEntry.row.setupConfidenceScore;
                             return (
                               <span
                                 className={cn(
