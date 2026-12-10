@@ -145,7 +145,11 @@ export async function GET(request: NextRequest) {
     : 'stocks';
 
   const repo = process.env.GITHUB_SCAN_REPO || 'smartcontrart/ATStracker';
-  const branch = process.env.GITHUB_SCAN_BRANCH || 'scan-data';
+  const defaultBranch =
+    process.env.VERCEL_GIT_COMMIT_REF === 'beta'
+      ? 'scan-data-beta'
+      : 'scan-data';
+  const branch = process.env.GITHUB_SCAN_BRANCH || defaultBranch;
   const token = (
     process.env.GITHUB_SCAN_TOKEN ||
     process.env.GITHUB_TOKEN ||

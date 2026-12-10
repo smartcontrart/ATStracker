@@ -11,12 +11,16 @@ on:
         description: 'Categories to scan (comma-separated: stocks,crypto,forex)'
         required: false
         default: 'stocks,crypto,forex'
+      target_branch:
+        description: 'Target snapshot branch (auto: scan-data on main, scan-data-beta on beta)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 concurrency:
-  group: ats-daily-scan
+  group: ats-daily-scan-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -25,7 +29,20 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout main repository
+      - name: Resolve target snapshot branch
+        id: target
+        run: |
+          if [ -n "${{ github.event.inputs.target_branch }}" ]; then
+            TARGET_BRANCH="${{ github.event.inputs.target_branch }}"
+          elif [ "${{ github.ref_name }}" = "beta" ]; then
+            TARGET_BRANCH="scan-data-beta"
+          else
+            TARGET_BRANCH="scan-data"
+          fi
+          echo "branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "Target snapshot branch: $TARGET_BRANCH (source ref: ${{ github.ref_name }})"
+
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js 22
@@ -37,14 +54,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Fetch previous scan-data snapshot (backup constituents & untouched categories)
+      - name: Fetch previous snapshot (backup constituents & untouched categories)
         run: |
+          TARGET_BRANCH="${{ steps.target.outputs.branch }}"
           mkdir -p .prev-scan-data
-          if git fetch origin scan-data --depth=1 2>/dev/null; then
+          if git fetch origin "$TARGET_BRANCH" --depth=1 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C .prev-scan-data || true
+            ls -la .prev-scan-data
+          elif [ "$TARGET_BRANCH" != "scan-data" ] && git fetch origin scan-data --depth=1 2>/dev/null; then
             git archive FETCH_HEAD | tar -x -C .prev-scan-data || true
             ls -la .prev-scan-data
           else
-            echo "No existing scan-data branch yet (first run)."
+            echo "No existing $TARGET_BRANCH branch yet (first run)."
           fi
 
       - name: Run Daily ATS Screener Scan
@@ -65,14 +86,15 @@ jobs:
           done
           ls -lh scan-output/
 
-      - name: Publish compact JSON snapshots to orphan scan-data branch
+      - name: Publish compact JSON snapshots to orphan target branch
         run: |
+          TARGET_BRANCH="${{ steps.target.outputs.branch }}"
           cd scan-output
           git init
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B scan-data
+          git checkout -B "$TARGET_BRANCH"
           git add -A
-          git commit -m "chore(scan-data): daily ATS snapshot $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git commit -m "chore($TARGET_BRANCH): daily ATS snapshot $(date -u +'%Y-%m-%d %H:%M UTC')"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
-          git push --force origin scan-data
+          git push --force origin "$TARGET_BRANCH"
