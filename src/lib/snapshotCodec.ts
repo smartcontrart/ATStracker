@@ -79,8 +79,11 @@ export interface CompactSnapshotWireRow {
   rk: number;
   /** setupConfidenceScore */
   sc: number;
-  /** scoreBreakdown tuple: [tf, sr, close, nearDist, early, bbDiv, bbExp, distinctHtf] */
-  sb?: [number, number, number, number, number, number, number, number];
+  /**
+   * scoreBreakdown tuple:
+   * [tf, sr, close, nearDist, earlyOrRrPts, bbDiv, bbExp, distinctHtf, rrPts?, blendedRR?, rrTp1?, rrTp2?]
+   */
+  sb?: number[];
   /** matchedHtfLevels tuples: [label, tfIdx, kindIdx, price, distPct] */
   ml?: Array<[string, number, number, number, number]>;
   /** ClusterDensityCount */
@@ -89,6 +92,10 @@ export interface CompactSnapshotWireRow {
   rd: number;
   /** didiPrice */
   dp: number;
+  /** trigger-TF M7 price (TP1) */
+  m7?: number;
+  /** trigger-TF M20 price (TP2) */
+  m20?: number;
   /** check1Phase2Diverging */
   p2?: 1;
   /** activeWallLabel (active rows only) */
@@ -211,6 +218,8 @@ export function encodeCompactSnapshot(input: {
     }
 
     if (isActive) {
+      if (r.tp1M7Price && r.tp1M7Price > 0) wire.m7 = round4(r.tp1M7Price);
+      if (r.tp2M20Price && r.tp2M20Price > 0) wire.m20 = round4(r.tp2M20Price);
       if (r.scoreBreakdown) {
         const b = r.scoreBreakdown;
         wire.sb = [
@@ -222,6 +231,14 @@ export function encodeCompactSnapshot(input: {
           b.bbDivergencePts || 0,
           round2(b.bbExpansionPct || 0),
           b.distinctHtfCount || 0,
+          ...(b.rrPts !== undefined
+            ? [
+                b.rrPts,
+                round2(b.blendedRR ?? 0),
+                round2(b.rrTp1 ?? 0),
+                round2(b.rrTp2 ?? 0),
+              ]
+            : []),
         ];
       }
       if (r.matchedHtfLevels && r.matchedHtfLevels.length > 0) {
@@ -350,20 +367,34 @@ export function decodeCompactSnapshot(
 
     const scoreBreakdown: SetupScoreBreakdown = w.sb
       ? {
-          timeframePts: w.sb[0],
-          srCountPts: w.sb[1],
-          ...(w.sb[2] >= 0 ? { srClosenessPts: w.sb[2] } : {}),
-          nearestSrDistPct: w.sb[3],
-          earlinessPts: w.sb[4],
-          bbDivergencePts: w.sb[5],
-          bbExpansionPct: w.sb[6],
-          distinctHtfCount: w.sb[7],
+          timeframePts: w.sb[0] ?? 0,
+          srCountPts: w.sb[1] ?? 0,
+          ...(w.sb[2] !== undefined && w.sb[2] >= 0
+            ? { srClosenessPts: w.sb[2] }
+            : {}),
+          nearestSrDistPct: w.sb[3] ?? 0,
+          earlinessPts: w.sb[4] ?? 0,
+          bbDivergencePts: w.sb[5] ?? 0,
+          bbExpansionPct: w.sb[6] ?? 0,
+          distinctHtfCount: w.sb[7] ?? 0,
+          ...(w.sb[8] !== undefined
+            ? {
+                rrPts: w.sb[8],
+                blendedRR: w.sb[9] ?? 0,
+                rrTp1: w.sb[10] ?? 0,
+                rrTp2: w.sb[11] ?? 0,
+              }
+            : {}),
         }
       : {
           timeframePts: 0,
           srCountPts: 0,
           srClosenessPts: 0,
           nearestSrDistPct: 0,
+          rrPts: 0,
+          blendedRR: 0,
+          rrTp1: 0,
+          rrTp2: 0,
           earlinessPts: 0,
           bbDivergencePts: 0,
           bbExpansionPct: 0,
@@ -445,6 +476,8 @@ export function decodeCompactSnapshot(
       RiskToDidi: w.rd,
       RiskToDidiPercentage: w.rd,
       didiPrice: w.dp,
+      tp1M7Price: w.m7 ?? null,
+      tp2M20Price: w.m20 ?? null,
       gatekeeperChecks: {
         didNotKnockout: atsState !== 'INVALIDATED',
         check1Phase2Diverging: Boolean(w.p2),
@@ -469,7 +502,10 @@ export function decodeCompactSnapshot(
       downsideDidi: null,
       effectiveTargetTP1: null,
       macroTargetTP2: null,
-      riskRewardRatio: null,
+      riskRewardRatio:
+        scoreBreakdown.blendedRR && scoreBreakdown.blendedRR > 0
+          ? scoreBreakdown.blendedRR
+          : null,
       horizonMatrix,
       thesisHeadline: w.th ?? (isActive ? atsState : 'NO SETUP'),
       reasoningBullets,

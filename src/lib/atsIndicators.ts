@@ -6,6 +6,7 @@ import type {
   BollingerBandPoint,
   DidiTarget,
   JackMatrix,
+  MatchedHTFLevel,
   MovingAveragePoint,
   OggyMatrix,
   OHLCVBar,
@@ -842,7 +843,8 @@ export function calculateTimeframeATS(
   const latestSMA7 = sma7.length > 0 ? sma7[sma7.length - 1] : null;
   const latestSMA20 = sma20.length > 0 ? sma20[sma20.length - 1] : null;
 
-  const bollingerBands = calculateBollingerBands(bars, 20, 2);
+  // Official BOLL ATS (ProRealTime): 20-period Simple, 2 StdDev, applied to Typical Price (H+L+C)/3
+  const bollingerBands = calculateTypicalBollingerBands(bars, 20, 2);
   const latestBB =
     bollingerBands.length > 0
       ? bollingerBands[bollingerBands.length - 1]
@@ -898,334 +900,448 @@ export function calculateTimeframeATS(
 }
 
 /**
- * Port of `setup1234.pine` signal detection across timeframes:
- * - Checks Higher-Timeframe "Autour" confluences (Oggy/Jack, M7, M20, SAR Wilder, BB Low/High + hlc3 BB)
- * - Active age window: up to `confirmed_max_age = 8` daily bars (provided TP2 SMA20 not yet closed across & SL intact)
- * - Signal Orange (CANDIDATE): setup detected at HTF macro level, awaiting opposite BB turn
- * - Signal Vert/Rouge (CONFIRMED): opposite BB has turned inward (Phase 3)
- * - Materializes the 2 black target dots (`2 billes noires`): TP1 = SMA 7, TP2 = SMA 20
+ * Unified Multi-HTF 1-2-3-4 Setup Engine (based on `setup1234.pine` chronological state machine):
+ * Single source of truth for S1 (Candidate), S2 (Confirmed), S3 (TP1 M7 Hit),
+ * S4 (TP2 M20 Hit), and chart 1->2->3->4 markers + 2 Billes targets.
  */
 function populateSetup1234Signals(
   timeframes: Record<Timeframe, TimeframeATSData>,
   currentPrice: number
 ): void {
-  for (const tf of ALL_TIMEFRAMES) {
+  const triggerTfs: Timeframe[] = ['D', 'W', 'M', '3M', '6M'];
+
+  const CANDIDATE_MAX_AGE: Record<Timeframe, number> = {
+    D: 3,
+    W: 1,
+    M: 1,
+    '3M': 2,
+    '6M': 2,
+    '12M': 2,
+  };
+  const CONFIRMED_MAX_AGE: Record<Timeframe, number> = {
+    D: 8,
+    W: 3,
+    M: 3,
+    '3M': 3,
+    '6M': 3,
+    '12M': 3,
+  };
+  const TOL_APP_BY_HTF: Record<Timeframe, number> = {
+    D: 0.015,
+    W: 0.02,
+    M: 0.025,
+    '3M': 0.04,
+    '6M': 0.045,
+    '12M': 0.05,
+  };
+  const TOL_BRK_BY_HTF: Record<Timeframe, number> = {
+    D: 0.01,
+    W: 0.012,
+    M: 0.013,
+    '3M': 0.015,
+    '6M': 0.015,
+    '12M': 0.016,
+  };
+  const INVALID_WINDOW = 10;
+  const INVALID_TOL = 0.005;
+
+  for (const tf of triggerTfs) {
     const tfData = timeframes[tf];
     const bars = tfData.bars;
-    if (bars.length < 20 || !tfData.latestSMA7 || !tfData.latestSMA20) {
+    const bbArr = tfData.bollingerBands;
+    if (
+      bars.length < 22 ||
+      bbArr.length < 3 ||
+      !tfData.latestSMA7 ||
+      !tfData.latestSMA20
+    ) {
+      tfData.setup1234 = { ...EMPTY_SETUP_1234 };
       continue;
     }
 
-    const tfIdx = TIMEFRAME_ORDER_INDEX[tf];
     const higherTfs = ALL_TIMEFRAMES.filter(
-      (candidate) => TIMEFRAME_ORDER_INDEX[candidate] > tfIdx
+      (htf) => TIMEFRAME_ORDER_INDEX[htf] > TIMEFRAME_ORDER_INDEX[tf]
     );
-    if (higherTfs.length === 0) continue;
-
-    const maxAge =
-      tf === 'D' ? 10 : tf === 'W' ? 5 : tf === 'M' ? 4 : 3;
-    const maxLookback = Math.min(maxAge, bars.length - 2);
-    const sma20Offset = bars.length - tfData.sma20.length;
-    const bbOffset = bars.length - tfData.bollingerBands.length;
-
-    let bestSignalBarIdx = -1;
-    let isBullSetup = true;
-    let chosenConfluences: string[] = [];
-
-    for (let lb = 0; lb <= maxLookback; lb++) {
-      const barIdx = bars.length - 1 - lb;
-      const testBar = bars[barIdx];
-      const bbIdx = barIdx - bbOffset;
-      const bbAtBar =
-        bbIdx >= 0 && bbIdx < tfData.bollingerBands.length
-          ? tfData.bollingerBands[bbIdx]
-          : tfData.latestBB;
-
-      // Strictly require an actual Bollinger Band exit/touch on EVERY bar (including live bar lb === 0)
-      const validBB = Boolean(bbAtBar && bbAtBar.upper > bbAtBar.lower);
-      let bullStillValid =
-        validBB && Boolean(bbAtBar && testBar.low <= bbAtBar.lower * 1.002);
-      let bearStillValid =
-        validBB && Boolean(bbAtBar && testBar.high >= bbAtBar.upper * 0.998);
-
-      if (lb > 0) {
-        const bullInvalidFloor = testBar.low * 0.995;
-        const bearInvalidCeil = testBar.high * 1.005;
-        for (let k = barIdx + 1; k < bars.length; k++) {
-          const s20Idx = k - sma20Offset;
-          const s20AtK =
-            s20Idx >= 0 && s20Idx < tfData.sma20.length
-              ? tfData.sma20[s20Idx].value
-              : tfData.latestSMA20.value;
-
-          if (bars[k].close < bullInvalidFloor) {
-            bullStillValid = false;
-          }
-          if (bars[k].close > bearInvalidCeil) {
-            bearStillValid = false;
-          }
-          // Keep Step 4 (TP2 M20 Hit) active for the bar it reaches M20 and 1 follow-through bar;
-          // expire older setups that already closed past M20 more than 2 bars ago.
-          if (k < bars.length - 2) {
-            if (bars[k].close >= s20AtK) {
-              bullStillValid = false;
-            }
-            if (bars[k].close <= s20AtK) {
-              bearStillValid = false;
-            }
-          }
-        }
-      }
-
-      if (!bullStillValid && !bearStillValid) continue;
-
-      const bullHits: string[] = [];
-      const bearHits: string[] = [];
-
-      for (const htf of higherTfs) {
-        const htfData = timeframes[htf];
-        const tolApp =
-          htf === 'W' ? 0.02 : htf === 'M' ? 0.025 : 0.03;
-        const tolBrk = (AUTOUR_OVERSHOOT_TOL_PCT[htf] || 1.2) / 100;
-
-        const isNearBull = (level: number) =>
-          bullStillValid &&
-          level > 0 &&
-          currentPrice >= level * (1 - tolBrk) &&
-          (testBar.low < level
-            ? level - testBar.low <= testBar.close * tolBrk
-            : testBar.low - level <= testBar.close * tolApp);
-
-        const isNearBear = (level: number) =>
-          bearStillValid &&
-          level > 0 &&
-          currentPrice <= level * (1 + tolBrk) &&
-          (testBar.high > level
-            ? testBar.high - level <= testBar.close * tolBrk
-            : level - testBar.high <= testBar.close * tolApp);
-
-        // 1. Unpierced HTF Oggy & Jack baselines
-        for (const line of flattenTimeframeBaselines(
-          htfData.Jack,
-          htfData.Oggy,
-          true
-        )) {
-          if (line.polarity === 'GREEN' && isNearBull(line.price)) {
-            bullHits.push(line.label);
-          } else if (line.polarity === 'RED' && isNearBear(line.price)) {
-            bearHits.push(line.label);
-          }
-        }
-
-        // 2. HTF Dynamic M7 & M20
-        if (htfData.latestSMA7) {
-          if (
-            htfData.latestSMA7.isGreen &&
-            isNearBull(htfData.latestSMA7.value)
-          ) {
-            bullHits.push(`${htf}-M7`);
-          } else if (
-            !htfData.latestSMA7.isGreen &&
-            isNearBear(htfData.latestSMA7.value)
-          ) {
-            bearHits.push(`${htf}-M7`);
-          }
-        }
-        if (htfData.latestSMA20) {
-          if (
-            htfData.latestSMA20.isGreen &&
-            isNearBull(htfData.latestSMA20.value)
-          ) {
-            bullHits.push(`${htf}-M20`);
-          } else if (
-            !htfData.latestSMA20.isGreen &&
-            isNearBear(htfData.latestSMA20.value)
-          ) {
-            bearHits.push(`${htf}-M20`);
-          }
-        }
-
-        // 3. HTF Wilder SAR
-        if (htfData.latestSAR) {
-          if (
-            htfData.latestSAR.isBullish &&
-            isNearBull(htfData.latestSAR.value)
-          ) {
-            bullHits.push(`${htf}-SAR`);
-          } else if (
-            !htfData.latestSAR.isBullish &&
-            isNearBear(htfData.latestSAR.value)
-          ) {
-            bearHits.push(`${htf}-SAR`);
-          }
-        }
-
-        // 4. HTF Bollinger Bands — strict band role + color polarity:
-        //    Green Lower BB = Support (Bull only), Red Upper BB = Resistance (Bear only)
-        if (htfData.latestBB) {
-          if (
-            htfData.latestBB.lowerGreen &&
-            isNearBull(htfData.latestBB.lower)
-          ) {
-            bullHits.push(`${htf}-BBLow`);
-          }
-          if (
-            !htfData.latestBB.upperGreen &&
-            isNearBear(htfData.latestBB.upper)
-          ) {
-            bearHits.push(`${htf}-BBHigh`);
-          }
-        }
-      }
-
-      if (bullHits.length > 0 || bearHits.length > 0) {
-        bestSignalBarIdx = barIdx;
-        isBullSetup = bullHits.length >= bearHits.length;
-        chosenConfluences = isBullSetup ? bullHits : bearHits;
-        if (chosenConfluences.length > 0) break;
-      }
+    if (higherTfs.length === 0) {
+      tfData.setup1234 = { ...EMPTY_SETUP_1234 };
+      continue;
     }
 
-    if (bestSignalBarIdx < 0 || chosenConfluences.length === 0) continue;
-
-    const signalBar = bars[bestSignalBarIdx];
-    const bbArr = tfData.bollingerBands;
+    const bbOffset = bars.length - bbArr.length;
     const sma7Offset = bars.length - tfData.sma7.length;
+    const sma20Offset = bars.length - tfData.sma20.length;
 
-    const tp1Sma7 = tfData.latestSMA7.value;
-    const tp2Sma20 = tfData.latestSMA20.value;
+    const candMaxAge = CANDIDATE_MAX_AGE[tf];
+    const confMaxAge = CONFIRMED_MAX_AGE[tf];
+    const scanMaxAge = Math.max(candMaxAge, confMaxAge);
 
-    // Build strictly chronological milestone sequence: [1], [1,2], [1,2,3], or [1,2,3,4]
-    // Every higher step ALWAYS keeps the earlier step markers visible on their own bars!
+    interface EvaluatedCandidate {
+      barIdx: number;
+      age: number;
+      isBull: boolean;
+      priceLevel: number;
+      isConfirmed: boolean;
+      step2BarIdx: number;
+      tp1Hit: boolean;
+      step3BarIdx: number;
+      tp2Hit: boolean;
+      step4BarIdx: number;
+      matchedLevels: MatchedHTFLevel[];
+      matchedBaselines: ATSBaseline[];
+    }
+
+    let bestCandidate: EvaluatedCandidate | null = null;
+
+    // Scan from most recent bar back to scanMaxAge; pick the most recent valid setup
+    for (let age = 0; age <= Math.min(scanMaxAge, bars.length - 3); age++) {
+      const barIdx = bars.length - 1 - age;
+      const testBar = bars[barIdx];
+      const bbIdx = barIdx - bbOffset;
+      if (bbIdx < 2 || bbIdx >= bbArr.length) continue;
+
+      const bbAtBar = bbArr[bbIdx];
+      if (bbAtBar.upper <= bbAtBar.lower) continue;
+
+      // Require an actual Bollinger Band exit (price breaks outside Typical-price BB)
+      // Note: strong 2-bar ATR divergence is scored in Pillar 5 rather than hard-filtering
+      // valid setups like downtrend BB exits (e.g. TFC W).
+      const bullBreakout = testBar.low <= bbAtBar.lower * 1.001;
+      const bearBreakout = testBar.high >= bbAtBar.upper * 0.999;
+
+      if (!bullBreakout && !bearBreakout) continue;
+
+      const sidesToEval: Array<'BULL' | 'BEAR'> = [];
+      if (bullBreakout) sidesToEval.push('BULL');
+      if (bearBreakout) sidesToEval.push('BEAR');
+
+      for (const sideKey of sidesToEval) {
+        const isBull = sideKey === 'BULL';
+        const priceLevel = isBull ? testBar.low : testBar.high;
+
+        // 1. Invalidation checks (setup1234.pine lines 413-427 / 458-471)
+        let isValid = true;
+        const invalidFloor = priceLevel * (1 - INVALID_TOL);
+        const invalidCeil = priceLevel * (1 + INVALID_TOL);
+        const maxInvalidEnd = Math.min(bars.length - 1, barIdx + INVALID_WINDOW);
+
+        for (let k = barIdx; k <= maxInvalidEnd; k++) {
+          if (isBull ? bars[k].close < invalidFloor : bars[k].close > invalidCeil) {
+            isValid = false;
+            break;
+          }
+        }
+        if (!isValid) continue;
+
+        // Expire older setups that already closed across SMA20 more than 1 bar ago
+        // (keeps fresh S4 TP2 M20 hits visible for 1-2 bars)
+        if (age > 0) {
+          for (let k = barIdx + 1; k < bars.length - 2; k++) {
+            const s20Idx = k - sma20Offset;
+            const s20AtK =
+              s20Idx >= 0 && s20Idx < tfData.sma20.length
+                ? tfData.sma20[s20Idx].value
+                : tfData.latestSMA20.value;
+            if (isBull ? bars[k].close >= s20AtK : bars[k].close <= s20AtK) {
+              isValid = false;
+              break;
+            }
+          }
+        }
+        if (!isValid) continue;
+
+        // 2. Step 2 Confirmation:
+        //    Opposite BB CHANGES DIRECTION inward on a strictly LATER bar within candMaxAge
+        //    (must have moved outward/flat first rather than continuing a pre-existing trend,
+        //    and cannot fire while closing outside the outer band).
+        let step2BarIdx = -1;
+        let sawOutward =
+          bbIdx >= 1 &&
+          (isBull
+            ? bbArr[bbIdx].upper >= bbArr[bbIdx - 1].upper
+            : bbArr[bbIdx].lower <= bbArr[bbIdx - 1].lower);
+        const confirmEnd = Math.min(bars.length - 1, barIdx + candMaxAge);
+        for (let k = barIdx + 1; k <= confirmEnd; k++) {
+          const bIdx = k - bbOffset;
+          if (bIdx < 1 || bIdx >= bbArr.length) continue;
+          const movedOutward = isBull
+            ? bbArr[bIdx].upper >= bbArr[bIdx - 1].upper
+            : bbArr[bIdx].lower <= bbArr[bIdx - 1].lower;
+          if (movedOutward) {
+            sawOutward = true;
+            continue;
+          }
+          const hookedInward = isBull
+            ? bbArr[bIdx].upper < bbArr[bIdx - 1].upper
+            : bbArr[bIdx].lower > bbArr[bIdx - 1].lower;
+          const stillOutside = isBull
+            ? bars[k].close < bbArr[bIdx].lower
+            : bars[k].close > bbArr[bIdx].upper;
+          if (hookedInward && sawOutward && !stillOutside) {
+            step2BarIdx = k;
+            break;
+          }
+        }
+        const isConfirmed = step2BarIdx >= 0;
+
+        // Enforce display age window (candidateMaxAge for S1, confirmedMaxAge for S2/S3/S4)
+        const maxDisplayAge = isConfirmed ? confMaxAge : candMaxAge;
+        if (age > maxDisplayAge) continue;
+
+        // 3. Strictly Higher-TF S/R Confluence at Step 1 bar (all 10 levels from setup1234.pine)
+        const matchedLevels: MatchedHTFLevel[] = [];
+        const matchedBaselines: ATSBaseline[] = [];
+        const refPrice = testBar.close;
+
+        for (const htf of higherTfs) {
+          const htfData = timeframes[htf];
+          const tolApp = TOL_APP_BY_HTF[htf];
+          const tolBrk = TOL_BRK_BY_HTF[htf];
+          const htfLastBar =
+            htfData.bars.length > 0
+              ? htfData.bars[htfData.bars.length - 1]
+              : null;
+
+          const isNearBull = (target: number) =>
+            target > 0 &&
+            refPrice > target &&
+            (testBar.low < target
+              ? target - testBar.low <= refPrice * tolBrk
+              : testBar.low - target <= refPrice * tolApp) &&
+            (!htfLastBar || htfLastBar.low >= target - refPrice * tolBrk);
+
+          const isNearBear = (target: number) =>
+            target > 0 &&
+            refPrice < target &&
+            (testBar.high > target
+              ? testBar.high - target <= refPrice * tolBrk
+              : target - testBar.high <= refPrice * tolApp) &&
+            (!htfLastBar || htfLastBar.high <= target + refPrice * tolBrk);
+
+          const pushLevel = (
+            label: string,
+            kind: MatchedHTFLevel['kind'],
+            price: number
+          ) => {
+            const distPct =
+              currentPrice > 0
+                ? Math.round((((price - currentPrice) / currentPrice) * 100) * 100) /
+                  100
+                : 0;
+            matchedLevels.push({
+              label,
+              timeframe: htf,
+              kind,
+              price,
+              distancePct: distPct,
+            });
+          };
+
+          // 1. HTF SMA7 (rising for BUY, falling for SELL)
+          if (htfData.latestSMA7) {
+            if (isBull && htfData.latestSMA7.isGreen && isNearBull(htfData.latestSMA7.value)) {
+              pushLevel(`${htf}-MM7`, 'MM7', htfData.latestSMA7.value);
+            } else if (
+              !isBull &&
+              !htfData.latestSMA7.isGreen &&
+              isNearBear(htfData.latestSMA7.value)
+            ) {
+              pushLevel(`${htf}-MM7`, 'MM7', htfData.latestSMA7.value);
+            }
+          }
+
+          // 2. HTF SMA20 (rising for BUY, falling for SELL)
+          if (htfData.latestSMA20) {
+            if (isBull && htfData.latestSMA20.isGreen && isNearBull(htfData.latestSMA20.value)) {
+              pushLevel(`${htf}-MM20`, 'MM20', htfData.latestSMA20.value);
+            } else if (
+              !isBull &&
+              !htfData.latestSMA20.isGreen &&
+              isNearBear(htfData.latestSMA20.value)
+            ) {
+              pushLevel(`${htf}-MM20`, 'MM20', htfData.latestSMA20.value);
+            }
+          }
+
+          // 3. HTF Polarities: Oggy (Pol6/7/8) & Jack (Pol19/20/21)
+          for (const line of flattenTimeframeBaselines(
+            htfData.Jack,
+            htfData.Oggy,
+            false
+          )) {
+            if (isBull && isNearBull(line.price)) {
+              pushLevel(line.label, line.family, line.price);
+              matchedBaselines.push(line);
+            } else if (!isBull && isNearBear(line.price)) {
+              pushLevel(line.label, line.family, line.price);
+              matchedBaselines.push(line);
+            }
+          }
+
+          // 4. HTF SAR AT.S (committed previous-period Wilder SAR)
+          if (htfData.latestSAR && htfData.latestSAR.value > 0) {
+            if (
+              isBull &&
+              htfData.latestSAR.isBullish &&
+              isNearBull(htfData.latestSAR.value)
+            ) {
+              pushLevel(`${htf}-SAR`, 'SAR', htfData.latestSAR.value);
+            } else if (
+              !isBull &&
+              !htfData.latestSAR.isBullish &&
+              isNearBear(htfData.latestSAR.value)
+            ) {
+              pushLevel(`${htf}-SAR`, 'SAR', htfData.latestSAR.value);
+            }
+          }
+
+          // 5. HTF Bollinger Bands (rising BBLow for BUY, falling BBHigh for SELL)
+          if (htfData.latestBB) {
+            if (
+              isBull &&
+              htfData.latestBB.lowerGreen &&
+              isNearBull(htfData.latestBB.lower)
+            ) {
+              pushLevel(`${htf}-BB Low`, 'BB', htfData.latestBB.lower);
+            } else if (
+              !isBull &&
+              !htfData.latestBB.upperGreen &&
+              isNearBear(htfData.latestBB.upper)
+            ) {
+              pushLevel(`${htf}-BB Up`, 'BB', htfData.latestBB.upper);
+            }
+          }
+        }
+
+        if (matchedLevels.length === 0) continue;
+
+        // Sort matched levels by highest timeframe first, then closest to live price
+        matchedLevels.sort((a, b) => {
+          const tfDiff =
+            TIMEFRAME_ORDER_INDEX[b.timeframe] -
+            TIMEFRAME_ORDER_INDEX[a.timeframe];
+          if (tfDiff !== 0) return tfDiff;
+          return Math.abs(a.distancePct) - Math.abs(b.distancePct);
+        });
+
+        // 4. Step 3 (TP1 M7 Hit) & Step 4 (TP2 M20 Hit) — strictly sequential after Step 2
+        let tp1Hit = false;
+        let step3BarIdx = -1;
+        let tp2Hit = false;
+        let step4BarIdx = -1;
+
+        if (isConfirmed) {
+          for (let k = step2BarIdx; k < bars.length; k++) {
+            const s7Idx = k - sma7Offset;
+            const m7AtK =
+              s7Idx >= 0 && s7Idx < tfData.sma7.length
+                ? tfData.sma7[s7Idx].value
+                : tfData.latestSMA7.value;
+            if (isBull ? bars[k].high >= m7AtK : bars[k].low <= m7AtK) {
+              tp1Hit = true;
+              step3BarIdx = k;
+              break;
+            }
+          }
+          if (tp1Hit && step3BarIdx >= 0) {
+            for (let k = step3BarIdx; k < bars.length; k++) {
+              const s20Idx = k - sma20Offset;
+              const m20AtK =
+                s20Idx >= 0 && s20Idx < tfData.sma20.length
+                  ? tfData.sma20[s20Idx].value
+                  : tfData.latestSMA20.value;
+              if (isBull ? bars[k].high >= m20AtK : bars[k].low <= m20AtK) {
+                tp2Hit = true;
+                step4BarIdx = k;
+                break;
+              }
+            }
+          }
+        }
+
+        bestCandidate = {
+          barIdx,
+          age,
+          isBull,
+          priceLevel,
+          isConfirmed,
+          step2BarIdx,
+          tp1Hit,
+          step3BarIdx,
+          tp2Hit,
+          step4BarIdx,
+          matchedLevels,
+          matchedBaselines,
+        };
+        break;
+      }
+
+      if (bestCandidate) break;
+    }
+
+    if (!bestCandidate) {
+      tfData.setup1234 = { ...EMPTY_SETUP_1234 };
+      continue;
+    }
+
+    const signalBar = bars[bestCandidate.barIdx];
     const steps: SetupStepMarker[] = [
       {
         step: 1,
         time: signalBar.time,
-        price: isBullSetup ? signalBar.low : signalBar.high,
+        price: bestCandidate.priceLevel,
       },
     ];
-
-    // Step 2 (Phase 3): First bar at or after Step 1 where the opposite BB hooks inward
-    // (cannot fire on a fresh live breakout bar still closing outside the outer band)
-    let step2BarIdx = -1;
-    for (let k = bestSignalBarIdx; k < bars.length; k++) {
-      const bbKIdx = k - bbOffset;
-      if (bbKIdx < 1 || bbKIdx >= bbArr.length) continue;
-      const bbK = bbArr[bbKIdx];
-      const bbKPrev = bbArr[bbKIdx - 1];
-      const oppositeHooked = isBullSetup
-        ? bbK.upper < bbKPrev.upper
-        : bbK.lower > bbKPrev.lower;
-      const freshOutside =
-        k === bestSignalBarIdx &&
-        (isBullSetup ? bars[k].close < bbK.lower : bars[k].close > bbK.upper);
-      if (oppositeHooked && !freshOutside) {
-        step2BarIdx = k;
-        steps.push({
-          step: 2,
-          time: bars[k].time,
-          price: isBullSetup ? bars[k].low : bars[k].high,
-        });
-        break;
-      }
+    if (bestCandidate.isConfirmed && bestCandidate.step2BarIdx >= 0) {
+      const b2 = bars[bestCandidate.step2BarIdx];
+      steps.push({
+        step: 2,
+        time: b2.time,
+        price: bestCandidate.isBull ? b2.low : b2.high,
+      });
+    }
+    if (bestCandidate.tp1Hit && bestCandidate.step3BarIdx >= 0) {
+      const b3 = bars[bestCandidate.step3BarIdx];
+      steps.push({
+        step: 3,
+        time: b3.time,
+        price: bestCandidate.isBull ? b3.high : b3.low,
+      });
+    }
+    if (bestCandidate.tp2Hit && bestCandidate.step4BarIdx >= 0) {
+      const b4 = bars[bestCandidate.step4BarIdx];
+      steps.push({
+        step: 4,
+        time: b4.time,
+        price: bestCandidate.isBull ? b4.high : b4.low,
+      });
     }
 
-    const isConfirmed = step2BarIdx >= 0;
-
-    // Step 3 (M7 / Bille 1) & Step 4 (M20 / Bille 2):
-    // Strictly sequential — Step 3 requires Step 2 first; Step 4 requires Step 3 first!
-    let tp1Hit = false;
-    let tp2Hit = false;
-    let step3BarIdx = -1;
-
-    if (isConfirmed) {
-      const step3Start = Math.max(bestSignalBarIdx + 1, step2BarIdx);
-      for (let k = step3Start; k < bars.length; k++) {
-        const s7Idx = k - sma7Offset;
-        const m7AtK =
-          s7Idx >= 0 && s7Idx < tfData.sma7.length
-            ? tfData.sma7[s7Idx].value
-            : tp1Sma7;
-        const hitM7 = isBullSetup
-          ? bars[k].high >= m7AtK
-          : bars[k].low <= m7AtK;
-        if (hitM7) {
-          tp1Hit = true;
-          step3BarIdx = k;
-          steps.push({
-            step: 3,
-            time: bars[k].time,
-            price: isBullSetup ? bars[k].high : bars[k].low,
-          });
-          break;
-        }
-      }
-      // If Step 1 & Step 2 occurred on the live bar itself, only mark Step 3 if live CLOSE reached M7
-      if (!tp1Hit && bestSignalBarIdx === bars.length - 1) {
-        const closeHitM7 = isBullSetup
-          ? signalBar.close >= tp1Sma7
-          : signalBar.close <= tp1Sma7;
-        if (closeHitM7) {
-          tp1Hit = true;
-          step3BarIdx = bestSignalBarIdx;
-          steps.push({
-            step: 3,
-            time: signalBar.time,
-            price: signalBar.close,
-          });
-        }
-      }
-
-      if (tp1Hit && step3BarIdx >= 0) {
-        for (let k = step3BarIdx; k < bars.length; k++) {
-          const s20Idx = k - sma20Offset;
-          const m20AtK =
-            s20Idx >= 0 && s20Idx < tfData.sma20.length
-              ? tfData.sma20[s20Idx].value
-              : tp2Sma20;
-          const hitM20 =
-            k === bestSignalBarIdx
-              ? isBullSetup
-                ? bars[k].close >= m20AtK
-                : bars[k].close <= m20AtK
-              : isBullSetup
-              ? bars[k].high >= m20AtK
-              : bars[k].low <= m20AtK;
-          if (hitM20) {
-            tp2Hit = true;
-            steps.push({
-              step: 4,
-              time: bars[k].time,
-              price: isBullSetup ? bars[k].high : bars[k].low,
-            });
-            break;
-          }
-        }
-      }
-    }
-
-    const stepNumber: 1 | 2 | 3 | 4 = !isConfirmed
+    const stepNumber: 1 | 2 | 3 | 4 = !bestCandidate.isConfirmed
       ? 1
-      : tp1Hit && tp2Hit
+      : bestCandidate.tp1Hit && bestCandidate.tp2Hit
       ? 4
-      : tp1Hit
+      : bestCandidate.tp1Hit
       ? 3
       : 2;
 
     tfData.setup1234 = {
-      status: isConfirmed ? 'CONFIRMED' : 'CANDIDATE',
+      status: bestCandidate.isConfirmed ? 'CONFIRMED' : 'CANDIDATE',
       stepNumber,
       steps,
-      isBull: isBullSetup,
+      isBull: bestCandidate.isBull,
       signalBarTime: signalBar.time,
-      signalPriceLevel: isBullSetup ? signalBar.low : signalBar.high,
-      confluenceText: Array.from(new Set(chosenConfluences))
+      signalPriceLevel: bestCandidate.priceLevel,
+      confluenceText: Array.from(
+        new Set(bestCandidate.matchedLevels.map((l) => l.label))
+      )
         .slice(0, 5)
         .join(', '),
-      tp1Sma7,
-      tp2Sma20,
-      tp1Hit,
-      tp2Hit,
+      tp1Sma7: tfData.latestSMA7.value,
+      tp2Sma20: tfData.latestSMA20.value,
+      tp1Hit: bestCandidate.tp1Hit,
+      tp2Hit: bestCandidate.tp2Hit,
+      matchedLevels: bestCandidate.matchedLevels,
+      matchedBaselines: bestCandidate.matchedBaselines,
     };
   }
 }

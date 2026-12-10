@@ -785,8 +785,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
               Conviction Score (0–100)
             </span>
-            : Timeframes (25) + S/R Count (25) + S/R Closeness (20) + Didi (15)
-            + BB Divergence (15).
+            : Timeframes (25) + S/R Count (20) + S/R Closeness (15) + R/R 50/50
+            (25) + Step & BB (15).
           </p>
         </div>
 
@@ -1694,7 +1694,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             {isActive && (
                               <span
-                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/25 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/25 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/20 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/15 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/15`}
+                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/25 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/20 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/15 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · R/R 50/50: ${row.scoreBreakdown?.rrPts ?? row.scoreBreakdown?.earlinessPts ?? 0}/25 (${(row.scoreBreakdown?.blendedRR ?? 0).toFixed(2)}R) · Step & BB: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/15`}
                                 className={cn(
                                   'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-black',
                                   row.setupConfidenceScore >= 75
@@ -1748,9 +1748,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-500">
                               TF {row.scoreBreakdown.timeframePts} · S/R{' '}
                               {row.scoreBreakdown.srCountPts} · Near{' '}
-                              {row.scoreBreakdown.srClosenessPts ?? 0} · Didi{' '}
-                              {row.scoreBreakdown.earlinessPts} · BB{' '}
-                              {row.scoreBreakdown.bbDivergencePts}
+                              {row.scoreBreakdown.srClosenessPts ?? 0} · R/R{' '}
+                              {row.scoreBreakdown.rrPts ??
+                                row.scoreBreakdown.earlinessPts}
+                              {row.scoreBreakdown.blendedRR &&
+                              row.scoreBreakdown.blendedRR > 0
+                                ? ` (${row.scoreBreakdown.blendedRR.toFixed(1)}R)`
+                                : ''}{' '}
+                              · Step/BB {row.scoreBreakdown.bbDivergencePts}
                             </div>
                           )}
                           <p className="text-xs text-slate-700 dark:text-zinc-300 leading-snug line-clamp-2">

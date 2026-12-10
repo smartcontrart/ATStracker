@@ -189,6 +189,10 @@ export interface TimeframeSetup1234 {
   tp2Sma20: number | null;
   tp1Hit: boolean;
   tp2Hit: boolean;
+  /** Structured HTF S/R levels matched by the setup1234.pine engine (single source of truth) */
+  matchedLevels?: MatchedHTFLevel[];
+  /** Unpierced Jack/Oggy baselines matched at the Step 1 signal bar */
+  matchedBaselines?: ATSBaseline[];
 }
 
 export interface TimeframeATSData {
@@ -257,15 +261,23 @@ export interface MatchedHTFLevel {
 export interface SetupScoreBreakdown {
   /** Pillar 1 (0-25): BB-exit Trigger TF + Highest S/R TF */
   timeframePts: number;
-  /** Pillar 2 (0-25): Number of HTF Supports/Resistances + Multi-HTF breadth */
+  /** Pillar 2 (0-20): Number of HTF Supports/Resistances + Multi-HTF breadth */
   srCountPts: number;
-  /** Pillar 3 (0-20): Directional closeness to matched HTF Supports (below) / Resistances (above) */
+  /** Pillar 3 (0-15): Directional closeness to matched HTF Supports (below) / Resistances (above) */
   srClosenessPts?: number;
   /** Closest matched HTF Support/Resistance distance % from live price */
   nearestSrDistPct?: number;
-  /** Pillar 4 (0-15): Earliness / proximity to Didi stop-loss */
+  /** Pillar 4 (0-25): Blended 50/50 Risk/Reward (50% TP at M7, 50% TP at M20 vs Didi SL) */
+  rrPts?: number;
+  /** Blended 50/50 Risk/Reward ratio: (RR_M7 + RR_M20) / 2 */
+  blendedRR?: number;
+  /** Risk/Reward ratio to trigger-TF M7 (TP1) alone */
+  rrTp1?: number;
+  /** Risk/Reward ratio to trigger-TF M20 (TP2) alone */
+  rrTp2?: number;
+  /** Legacy alias for Pillar 4 points (mirrors rrPts in v2 scoring) */
   earlinessPts: number;
-  /** Pillar 5 (0-15): Bollinger Band divergence strength on the trigger TF */
+  /** Pillar 5 (0-15): Step confirmation & BB dynamics (S2 opposite-BB hook = 15, S1 = 5-10, S3/S4 = 12) */
   bbDivergencePts: number;
   /** Relative bandwidth expansion % on the trigger TF */
   bbExpansionPct: number;
@@ -291,6 +303,10 @@ export interface AtsStateDetectionResult {
   RiskToDidiPercentage: number;
   RiskToDidi: number;
   didiPrice: number;
+  /** Trigger-TF M7 price (TP1 for 50/50 R/R calculation) */
+  tp1M7Price?: number | null;
+  /** Trigger-TF M20 price (TP2 for 50/50 R/R calculation) */
+  tp2M20Price?: number | null;
   clusterLines: ATSBaseline[];
   gatekeeperChecks: {
     didNotKnockout: boolean;
@@ -333,6 +349,10 @@ export interface ScreenerResult {
   RiskToDidiPercentage: number;
   /** Didi extreme stop-loss price reached during the Phase 2 BB expansion */
   didiPrice: number;
+  /** Trigger-TF M7 price (TP1 for 50/50 R/R calculation) */
+  tp1M7Price?: number | null;
+  /** Trigger-TF M20 price (TP2 for 50/50 R/R calculation) */
+  tp2M20Price?: number | null;
   gatekeeperChecks: AtsStateDetectionResult['gatekeeperChecks'];
   isAtWall: boolean;
   isAtSupportWall: boolean;

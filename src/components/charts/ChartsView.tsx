@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { isAnyStepState } from '@/lib/atsScreener';
+import { computeBlendedRiskReward, isAnyStepState } from '@/lib/atsScreener';
 import { cn, formatPrice } from '@/lib/utils';
 import { useATSStore } from '@/store/useATSStore';
 import {
@@ -190,6 +190,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [focusedTf, setFocusedTf] = useState<Timeframe | null>(null);
   const [measureMode, setMeasureMode] = useState<boolean>(false);
+  const [m7SplitPct, setM7SplitPct] = useState<number>(50);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -652,70 +653,157 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   )}
                 </div>
 
-                {/* 2. Execution Plan (Stop-Loss & Targets — Single Source of Truth) */}
-                <div className="lg:col-span-4 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
-                    <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    Execution Plan
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-zinc-400">
-                        Stop-Loss (Didi)
-                      </span>
-                      <span className="font-bold text-rose-700 dark:text-rose-400 text-right">
-                        {formatPrice(payload.screener.didiPrice, payload.category)}{' '}
-                        <span className="text-[11px] font-semibold">
-                          ({payload.screener.RiskToDidi.toFixed(2)}% risk)
-                        </span>
-                      </span>
-                    </div>
+                {/* 2. Execution Plan (Stop-Loss, Targets & Interactive M7/M20 R/R Split Slider) */}
+                {(() => {
+                  const triggerTfLabel = payload.screener.bbExitTimeframe ?? 'D';
+                  const m7TargetPrice =
+                    payload.screener.tp1M7Price ??
+                    payload.screener.effectiveTargetTP1?.price ??
+                    null;
+                  const m20TargetPrice =
+                    payload.screener.tp2M20Price ??
+                    payload.screener.macroTargetTP2?.price ??
+                    null;
+                  const m7MovePct =
+                    m7TargetPrice && payload.livePrice > 0
+                      ? ((m7TargetPrice - payload.livePrice) /
+                          payload.livePrice) *
+                        100
+                      : null;
+                  const m20MovePct =
+                    m20TargetPrice && payload.livePrice > 0
+                      ? ((m20TargetPrice - payload.livePrice) /
+                          payload.livePrice) *
+                        100
+                      : null;
+                  const customRR = computeBlendedRiskReward({
+                    livePrice: payload.livePrice,
+                    didiPrice: payload.screener.didiPrice,
+                    m7Price: m7TargetPrice,
+                    m20Price: m20TargetPrice,
+                    side: payload.screener.setupSide,
+                    m7Weight: m7SplitPct / 100,
+                  });
+                  const m20SplitPct = 100 - m7SplitPct;
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-zinc-400">
-                        TP1 (M7)
-                      </span>
-                      {payload.screener.effectiveTargetTP1 ? (
-                        <span className="font-bold text-emerald-700 dark:text-emerald-400 text-right">
-                          {formatPrice(
-                            payload.screener.effectiveTargetTP1.price,
-                            payload.category
-                          )}{' '}
-                          <span className="text-[11px] font-semibold">
-                            ({isShortSetup ? '-' : '+'}
-                            {payload.screener.effectiveTargetTP1.upsidePct.toFixed(
-                              1
-                            )}
-                            % · {payload.screener.effectiveTargetTP1.label})
-                          </span>
+                  return (
+                    <div className="lg:col-span-4 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
+                      <div className="mb-2 flex items-center justify-between gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                        <span className="flex items-center gap-1.5">
+                          <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                          Execution Plan
                         </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-zinc-500">
-                          —
-                        </span>
-                      )}
-                    </div>
-
-                    {payload.screener.macroTargetTP2 && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-zinc-400">
-                          TP2 (M20)
-                        </span>
-                        <span className="font-bold text-sky-700 dark:text-cyan-400 text-right">
-                          {formatPrice(
-                            payload.screener.macroTargetTP2.price,
-                            payload.category
-                          )}{' '}
-                          <span className="text-[11px] font-semibold">
-                            ({payload.screener.macroTargetTP2.label})
-                          </span>
+                        <span
+                          className={cn(
+                            'rounded px-1.5 py-0.5 text-[11px] font-black',
+                            customRR.blendedRR >= 2.0
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                              : customRR.blendedRR >= 1.2
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300'
+                          )}
+                        >
+                          R/R {customRR.blendedRR.toFixed(2)}R
                         </span>
                       </div>
-                    )}
-                  </div>
-                </div>
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-zinc-400">
+                            Stop-Loss (Didi)
+                          </span>
+                          <span className="font-bold text-rose-700 dark:text-rose-400 text-right">
+                            {formatPrice(
+                              payload.screener.didiPrice,
+                              payload.category
+                            )}{' '}
+                            <span className="text-[11px] font-semibold">
+                              ({payload.screener.RiskToDidi.toFixed(2)}% risk)
+                            </span>
+                          </span>
+                        </div>
 
-                {/* 3. Score Components Breakdown (5 Pillars incl. S/R Closeness) */}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-zinc-400">
+                            TP1 ({triggerTfLabel}-M7 · {m7SplitPct}%)
+                          </span>
+                          {m7TargetPrice ? (
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400 text-right">
+                              {formatPrice(m7TargetPrice, payload.category)}{' '}
+                              <span className="text-[11px] font-semibold">
+                                ({m7MovePct !== null && m7MovePct >= 0 ? '+' : ''}
+                                {m7MovePct !== null ? m7MovePct.toFixed(1) : '0.0'}
+                                % · {customRR.rrTp1.toFixed(2)}R)
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-zinc-500">
+                              —
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-zinc-400">
+                            TP2 ({triggerTfLabel}-M20 · {m20SplitPct}%)
+                          </span>
+                          {m20TargetPrice ? (
+                            <span className="font-bold text-sky-700 dark:text-cyan-400 text-right">
+                              {formatPrice(m20TargetPrice, payload.category)}{' '}
+                              <span className="text-[11px] font-semibold">
+                                ({m20MovePct !== null && m20MovePct >= 0 ? '+' : ''}
+                                {m20MovePct !== null ? m20MovePct.toFixed(1) : '0.0'}
+                                % · {customRR.rrTp2.toFixed(2)}R)
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-zinc-500">
+                              —
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Interactive M7 / M20 Take-Profit Split Slider */}
+                        <div className="mt-2 border-t border-slate-200/80 pt-2 dark:border-zinc-800/80">
+                          <div className="mb-1 flex items-center justify-between text-[10px]">
+                            <span className="text-slate-500 dark:text-zinc-400">
+                              TP Split:{' '}
+                              <strong className="text-emerald-700 dark:text-emerald-400">
+                                {m7SplitPct}% M7
+                              </strong>{' '}
+                              /{' '}
+                              <strong className="text-sky-700 dark:text-cyan-400">
+                                {m20SplitPct}% M20
+                              </strong>
+                            </span>
+                            {m7SplitPct !== 50 && (
+                              <button
+                                type="button"
+                                onClick={() => setM7SplitPct(50)}
+                                className="text-amber-600 underline hover:text-amber-500 dark:text-amber-400"
+                              >
+                                Reset 50/50
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={m7SplitPct}
+                            onChange={(e) =>
+                              setM7SplitPct(Number(e.target.value))
+                            }
+                            aria-label="Take-profit proportion at M7 vs M20"
+                            className="h-1.5 w-full cursor-pointer accent-amber-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 3. Score Components Breakdown (v2: 5 Pillars with S2 Confirmation & 50/50 R/R) */}
                 {payload.screener.scoreBreakdown && (
                   <div className="lg:col-span-3 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
                     <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
@@ -732,7 +820,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                           {
                             label: 'HTF S/R Count',
                             val: payload.screener.scoreBreakdown.srCountPts,
-                            max: 25,
+                            max: 20,
                           },
                           {
                             label: `S/R Closeness (${(
@@ -742,21 +830,36 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             val:
                               payload.screener.scoreBreakdown.srClosenessPts ??
                               0,
-                            max: 20,
-                          },
-                          {
-                            label: 'Didi Earliness',
-                            val: payload.screener.scoreBreakdown.earlinessPts,
                             max: 15,
                           },
                           {
-                            label: `BB Div (${
-                              payload.screener.scoreBreakdown.bbExpansionPct >= 0
-                                ? '+'
-                                : ''
-                            }${payload.screener.scoreBreakdown.bbExpansionPct.toFixed(
-                              0
-                            )}%)`,
+                            label: `R/R 50/50 (${(
+                              payload.screener.scoreBreakdown.blendedRR ?? 0
+                            ).toFixed(2)}R)`,
+                            val:
+                              payload.screener.scoreBreakdown.rrPts ??
+                              payload.screener.scoreBreakdown.earlinessPts,
+                            max: 25,
+                          },
+                          {
+                            label:
+                              payload.screener.atsState ===
+                              'STEP 2: REVERSAL CONFIRMED'
+                                ? 'Step & BB (S2 Hook)'
+                                : payload.screener.atsState ===
+                                  'STEP 3: TP1 (M7) HIT'
+                                ? 'Step & BB (S3 M7)'
+                                : payload.screener.atsState ===
+                                  'STEP 4: TP2 (M20) HIT'
+                                ? 'Step & BB (S4 M20)'
+                                : `Step & BB (S1 ${
+                                    payload.screener.scoreBreakdown
+                                      .bbExpansionPct >= 0
+                                      ? '+'
+                                      : ''
+                                  }${payload.screener.scoreBreakdown.bbExpansionPct.toFixed(
+                                    0
+                                  )}%)`,
                             val: payload.screener.scoreBreakdown.bbDivergencePts,
                             max: 15,
                           },
