@@ -129,7 +129,35 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     selectedAsset,
     uiPreferences,
     toggleUIPreference,
+    screenerResults,
+    snapshotCache,
   } = useATSStore();
+
+  const cachedScreenerRow = useMemo(() => {
+    const rows = screenerResults[selectedAsset.category] || [];
+    return (
+      rows.find(
+        (r) =>
+          r.symbol === selectedAsset.symbol ||
+          r.displaySymbol === selectedAsset.symbol
+      ) ?? null
+    );
+  }, [screenerResults, selectedAsset.category, selectedAsset.symbol]);
+
+  const snapshotScannedLabel = useMemo(() => {
+    const iso = snapshotCache[selectedAsset.category]?.scannedAt;
+    if (!iso) return null;
+    try {
+      return new Date(iso).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return null;
+    }
+  }, [snapshotCache, selectedAsset.category]);
 
   const [payload, setPayload] = useState<MTFAssetPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -380,9 +408,31 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               </div>
 
               {isActiveSetup && payload.screener.setupConfidenceScore > 0 && (
-                <div className="flex items-center gap-2 font-mono">
+                <div className="flex flex-wrap items-center gap-2 font-mono">
+                  {cachedScreenerRow &&
+                    cachedScreenerRow.setupConfidenceScore !==
+                      payload.screener.setupConfidenceScore && (
+                      <span
+                        title={`Daily snapshot${
+                          snapshotScannedLabel ? ` (${snapshotScannedLabel})` : ''
+                        } scored ${cachedScreenerRow.setupConfidenceScore}/100 at ${formatPrice(
+                          cachedScreenerRow.livePrice,
+                          payload.category
+                        )}. Live quote is now ${formatPrice(
+                          payload.livePrice,
+                          payload.category
+                        )}.`}
+                        className="inline-flex items-center rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400"
+                      >
+                        Snap {cachedScreenerRow.setupConfidenceScore} @{' '}
+                        {formatPrice(
+                          cachedScreenerRow.livePrice,
+                          payload.category
+                        )}
+                      </span>
+                    )}
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Conviction
+                    Live Conviction
                   </span>
                   <span
                     className={cn(
