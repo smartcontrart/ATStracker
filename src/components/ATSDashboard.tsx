@@ -14,6 +14,7 @@ import { YoloFallingKnifeButton } from '@/components/easter-egg/YoloFallingKnife
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ScreenerView } from '@/components/screener/ScreenerView';
 import { compareScreenerResults } from '@/lib/atsScreener';
+import { refreshLiveQuotesForCategory } from '@/lib/liveQuoteRescore';
 import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
 import { cn } from '@/lib/utils';
 import { type ActiveDashboardView, useATSStore } from '@/store/useATSStore';
@@ -313,6 +314,7 @@ export const ATSDashboard: React.FC = () => {
                     universes: decoded.universes || {},
                     results: decoded.results,
                   });
+                  void refreshLiveQuotesForCategory(category);
                   return;
                 }
               }

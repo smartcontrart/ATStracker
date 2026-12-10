@@ -133,16 +133,39 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     snapshotCache,
   } = useATSStore();
 
-  const cachedScreenerRow = useMemo(() => {
-    const rows = screenerResults[selectedAsset.category] || [];
-    return (
-      rows.find(
-        (r) =>
-          r.symbol === selectedAsset.symbol ||
-          r.displaySymbol === selectedAsset.symbol
-      ) ?? null
+  const cachedScreenerEntry = useMemo(() => {
+    const rows =
+      snapshotCache[selectedAsset.category]?.results ??
+      screenerResults[selectedAsset.category] ??
+      [];
+    const idx = rows.findIndex(
+      (r) =>
+        r.symbol === selectedAsset.symbol ||
+        r.displaySymbol === selectedAsset.symbol
     );
-  }, [screenerResults, selectedAsset.category, selectedAsset.symbol]);
+    if (idx < 0) return null;
+    const row = rows[idx];
+    const rank = isAnyStepState(row.atsState) ? idx + 1 : null;
+    return { row, rank };
+  }, [
+    screenerResults,
+    selectedAsset.category,
+    selectedAsset.symbol,
+    snapshotCache,
+  ]);
+
+  const snapshotDateShort = useMemo(() => {
+    const iso = snapshotCache[selectedAsset.category]?.scannedAt;
+    if (!iso) return null;
+    try {
+      return new Date(iso).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return null;
+    }
+  }, [snapshotCache, selectedAsset.category]);
 
   const snapshotScannedLabel = useMemo(() => {
     const iso = snapshotCache[selectedAsset.category]?.scannedAt;
@@ -407,45 +430,95 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   )}
               </div>
 
-              {isActiveSetup && payload.screener.setupConfidenceScore > 0 && (
-                <div className="flex flex-wrap items-center gap-2 font-mono">
-                  {cachedScreenerRow &&
-                    cachedScreenerRow.setupConfidenceScore !==
-                      payload.screener.setupConfidenceScore && (
-                      <span
+              {((isActiveSetup && payload.screener.setupConfidenceScore > 0) ||
+                (cachedScreenerEntry &&
+                  isAnyStepState(cachedScreenerEntry.row.atsState))) && (
+                <div className="flex flex-col items-end gap-1 font-mono">
+                  {cachedScreenerEntry &&
+                    isAnyStepState(cachedScreenerEntry.row.atsState) && (
+                      <div
                         title={`Daily snapshot${
                           snapshotScannedLabel ? ` (${snapshotScannedLabel})` : ''
-                        } scored ${cachedScreenerRow.setupConfidenceScore}/100 at ${formatPrice(
-                          cachedScreenerRow.livePrice,
+                        }: Rank ${
+                          cachedScreenerEntry.rank
+                            ? `#${cachedScreenerEntry.rank}`
+                            : '—'
+                        } · ${cachedScreenerEntry.row.setupConfidenceScore}/100 at ${formatPrice(
+                          cachedScreenerEntry.row.livePrice,
                           payload.category
                         )}. Live quote is now ${formatPrice(
                           payload.livePrice,
                           payload.category
                         )}.`}
-                        className="inline-flex items-center rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400"
+                        className="flex flex-wrap items-center justify-end gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400"
                       >
-                        Snap {cachedScreenerRow.setupConfidenceScore} @{' '}
-                        {formatPrice(
-                          cachedScreenerRow.livePrice,
-                          payload.category
+                        <span className="uppercase tracking-wider">
+                          Snapshot{snapshotDateShort ? ` (${snapshotDateShort})` : ''}
+                        </span>
+                        {cachedScreenerEntry.rank !== null && (
+                          <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                            #{cachedScreenerEntry.rank}
+                          </span>
                         )}
+                        <span className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200">
+                          {cachedScreenerEntry.row.setupConfidenceScore} / 100
+                        </span>
+                        <span className="text-[10px] text-slate-400 dark:text-zinc-500">
+                          @{' '}
+                          {formatPrice(
+                            cachedScreenerEntry.row.livePrice,
+                            payload.category
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Live Conviction
+                    </span>
+                    {isActiveSetup &&
+                    payload.screener.setupConfidenceScore > 0 ? (
+                      <>
+                        {cachedScreenerEntry &&
+                          isAnyStepState(cachedScreenerEntry.row.atsState) &&
+                          cachedScreenerEntry.row.setupConfidenceScore !==
+                            payload.screener.setupConfidenceScore && (() => {
+                            const delta =
+                              payload.screener.setupConfidenceScore -
+                              cachedScreenerEntry.row.setupConfidenceScore;
+                            return (
+                              <span
+                                className={cn(
+                                  'text-[11px] font-bold',
+                                  delta > 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                )}
+                              >
+                                {delta > 0 ? `+${delta}` : delta}
+                              </span>
+                            );
+                          })()}
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-md px-2.5 py-1 text-sm font-black',
+                            payload.screener.setupConfidenceScore >= 75
+                              ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black'
+                              : payload.screener.setupConfidenceScore >= 50
+                              ? 'bg-amber-500 text-black'
+                              : 'bg-slate-700 text-white dark:bg-zinc-700 dark:text-zinc-100'
+                          )}
+                        >
+                          {payload.screener.setupConfidenceScore} / 100
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center rounded-md bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">
+                        NO SETUP
                       </span>
                     )}
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Live Conviction
-                  </span>
-                  <span
-                    className={cn(
-                      'inline-flex items-center rounded-md px-2.5 py-1 text-sm font-black',
-                      payload.screener.setupConfidenceScore >= 75
-                        ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-black'
-                        : payload.screener.setupConfidenceScore >= 50
-                        ? 'bg-amber-500 text-black'
-                        : 'bg-slate-700 text-white dark:bg-zinc-700 dark:text-zinc-100'
-                    )}
-                  >
-                    {payload.screener.setupConfidenceScore} / 100
-                  </span>
+                  </div>
                 </div>
               )}
             </div>

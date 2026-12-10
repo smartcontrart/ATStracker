@@ -17,6 +17,7 @@ import {
   Square,
   Target,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import { triggerGlobalAssetLookup } from '@/components/search/GlobalAssetLookup';
 import { Badge } from '@/components/ui/badge';
@@ -50,6 +51,7 @@ import {
   type ScreenerSortKey,
 } from '@/lib/atsScreener';
 import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
+import { refreshLiveQuotesForCategory } from '@/lib/liveQuoteRescore';
 import { cn, formatPrice } from '@/lib/utils';
 import {
   type DirectionFilter,
@@ -153,6 +155,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     removeTicker,
     screenerResults,
     screenerLoading,
+    liveQuotesLoading,
+    lastLiveQuotedAt,
     scanProgress,
     screenerErrors,
     lastScannedAt,
@@ -311,6 +315,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               universes: decoded.universes || {},
               results: decoded.results,
             });
+            void refreshLiveQuotesForCategory(category);
             return true;
           }
         }
@@ -740,6 +745,28 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 </Badge>
               )
             )}
+            {liveQuotesLoading[activeCategory] ? (
+              <Badge
+                variant="amber"
+                className="font-mono text-[10px] font-bold animate-pulse"
+              >
+                ⚡ LIVE QUOTES...
+              </Badge>
+            ) : lastLiveQuotedAt[activeCategory] ? (
+              <Badge
+                variant="support"
+                title="All assets re-scored in real time using live batch quotes (S/R Closeness + Didi Earliness)"
+                className="font-mono text-[10px] font-bold"
+              >
+                ⚡ LIVE SCORED ·{' '}
+                {new Date(
+                  lastLiveQuotedAt[activeCategory]!
+                ).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </Badge>
+            ) : null}
           </div>
           <p className="mt-1.5 text-xs text-slate-600 dark:text-zinc-400 sm:text-sm">
             Snipes price exiting a Bollinger Band (
@@ -780,6 +807,28 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             <Search className="h-3.5 w-3.5" />
             Snipe Ticker (⌘K)
           </Button>
+
+          {rows.length > 0 && !isScanning && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={liveQuotesLoading[activeCategory]}
+              title="Fetch live batch quotes for every loaded asset (~2s) and re-score S/R Closeness + Didi Earliness live"
+              onClick={() => {
+                void refreshLiveQuotesForCategory(activeCategory);
+              }}
+            >
+              <Zap
+                className={cn(
+                  'h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400',
+                  liveQuotesLoading[activeCategory] && 'animate-pulse'
+                )}
+              />
+              {liveQuotesLoading[activeCategory]
+                ? 'Live Scoring...'
+                : 'Live Re-Score'}
+            </Button>
+          )}
 
           {isScanning ? (
             <Button variant="destructive" size="sm" onClick={stopActiveScan}>

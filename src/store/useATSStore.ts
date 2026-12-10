@@ -7,6 +7,7 @@ import { UNIVERSE_PRESETS } from '@/lib/assetUniverses';
 import {
   compareScreenerResults,
   normalizeScreenerScore,
+  reScoreScreenerRowWithLiveQuote,
   type ScreenerSortKey,
 } from '@/lib/atsScreener';
 import type { AssetCategory, ScreenerResult, Timeframe } from '@/types/ats';
@@ -159,6 +160,8 @@ interface ATSStoreState {
 
   screenerResults: Record<AssetCategory, ScreenerResult[]>;
   screenerLoading: Record<AssetCategory, boolean>;
+  liveQuotesLoading: Record<AssetCategory, boolean>;
+  lastLiveQuotedAt: Record<AssetCategory, string | null>;
   scanProgress: Record<AssetCategory, ScanProgressState>;
   screenerErrors: Record<AssetCategory, string | null>;
   lastScannedAt: Record<AssetCategory, string | null>;
@@ -207,6 +210,12 @@ interface ATSStoreState {
     totalCount: number
   ) => void;
   upsertSingleScreenerResult: (result: ScreenerResult) => void;
+  setLiveQuotesLoading: (category: AssetCategory, loading: boolean) => void;
+  applyLiveQuotes: (
+    category: AssetCategory,
+    quotes: Record<string, [number, number]>,
+    quotedAt: string
+  ) => void;
   finishCategoryScan: (category: AssetCategory, error?: string | null) => void;
 }
 
@@ -253,6 +262,16 @@ export const useATSStore = create<ATSStoreState>()(
         stocks: false,
         crypto: false,
         forex: false,
+      },
+      liveQuotesLoading: {
+        stocks: false,
+        crypto: false,
+        forex: false,
+      },
+      lastLiveQuotedAt: {
+        stocks: null,
+        crypto: null,
+        forex: null,
       },
       scanProgress: {
         stocks: { completed: 0, total: 0 },
@@ -717,6 +736,48 @@ export const useATSStore = create<ATSStoreState>()(
             screenerResults: {
               ...state.screenerResults,
               [cat]: sortScreenerRows(Array.from(map.values())),
+            },
+          };
+        }),
+
+      setLiveQuotesLoading: (category, loading) =>
+        set((state) => ({
+          liveQuotesLoading: {
+            ...state.liveQuotesLoading,
+            [category]: loading,
+          },
+        })),
+
+      applyLiveQuotes: (category, quotes, quotedAt) =>
+        set((state) => {
+          const existing = state.screenerResults[category];
+          if (!existing || existing.length === 0) return {};
+
+          let changed = false;
+          const updated = existing.map((row) => {
+            const q = quotes[row.symbol] ?? quotes[row.displaySymbol];
+            if (!q) return row;
+            changed = true;
+            return reScoreScreenerRowWithLiveQuote(row, q[0], q[1]);
+          });
+
+          if (!changed) {
+            return {
+              lastLiveQuotedAt: {
+                ...state.lastLiveQuotedAt,
+                [category]: quotedAt,
+              },
+            };
+          }
+
+          return {
+            screenerResults: {
+              ...state.screenerResults,
+              [category]: sortScreenerRows(updated),
+            },
+            lastLiveQuotedAt: {
+              ...state.lastLiveQuotedAt,
+              [category]: quotedAt,
             },
           };
         }),

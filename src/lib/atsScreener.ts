@@ -260,6 +260,120 @@ export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
   };
 }
 
+/**
+ * Re-scores an existing ScreenerResult in-memory using a fresh live price & 24h change %.
+ * Recomputes Pillar 3 (S/R Closeness), Pillar 4 (Didi Earliness), RiskToDidi, and
+ * level distances while preserving full-scan Pillar 1 (Timeframes), Pillar 2 (S/R Count),
+ * and Pillar 5 (BB Divergence) so compact snapshots with >6 HTF levels keep full precision.
+ */
+export function reScoreScreenerRowWithLiveQuote(
+  row: ScreenerResult,
+  livePrice: number,
+  change24hPct?: number
+): ScreenerResult {
+  if (!Number.isFinite(livePrice) || livePrice <= 0) return row;
+
+  const nextChange =
+    typeof change24hPct === 'number' && Number.isFinite(change24hPct)
+      ? change24hPct
+      : row.change24hPct;
+
+  if (
+    !isAnyStepState(row.atsState) ||
+    !row.bbExitTimeframe ||
+    !row.matchedHtfLevels ||
+    row.matchedHtfLevels.length === 0
+  ) {
+    return {
+      ...row,
+      livePrice,
+      change24hPct: nextChange,
+    };
+  }
+
+  const side = row.setupSide;
+  const didiPrice = row.didiPrice;
+  const riskToDidiPct =
+    didiPrice > 0
+      ? side === 'BUY'
+        ? Math.max(0, ((livePrice - didiPrice) / didiPrice) * 100)
+        : Math.max(0, ((didiPrice - livePrice) / livePrice) * 100)
+      : row.RiskToDidi;
+
+  const roundedRisk = Math.round(riskToDidiPct * 100) / 100;
+
+  const updatedLevels: MatchedHTFLevel[] = row.matchedHtfLevels.map((l) => ({
+    ...l,
+    distancePct:
+      Math.round((((l.price - livePrice) / livePrice) * 100) * 100) / 100,
+  }));
+
+  const recomputed = computeSetupConfidenceScore({
+    triggerTf: row.bbExitTimeframe,
+    side,
+    livePrice,
+    matchedLevels: updatedLevels,
+    riskToDidiPct: roundedRisk,
+    phase2Diverging: Boolean(row.gatekeeperChecks?.check1Phase2Diverging),
+    bbExpansionPct: row.scoreBreakdown?.bbExpansionPct ?? 0,
+  });
+
+  // Preserve full-scan structural pillars (Pillar 1, 2, 5) when available so
+  // compact snapshots (which cap matchedHtfLevels at 6) keep exact S/R count points.
+  const prev = row.scoreBreakdown;
+  const timeframePts =
+    prev && prev.timeframePts > 0
+      ? prev.timeframePts
+      : recomputed.breakdown.timeframePts;
+  const srCountPts =
+    prev && prev.srCountPts > 0
+      ? prev.srCountPts
+      : recomputed.breakdown.srCountPts;
+  const distinctHtfCount =
+    prev && prev.distinctHtfCount > 0
+      ? prev.distinctHtfCount
+      : recomputed.breakdown.distinctHtfCount;
+  const bbDivergencePts =
+    prev !== undefined
+      ? prev.bbDivergencePts
+      : recomputed.breakdown.bbDivergencePts;
+  const bbExpansionPct =
+    prev !== undefined
+      ? prev.bbExpansionPct
+      : recomputed.breakdown.bbExpansionPct;
+
+  const srClosenessPts = recomputed.breakdown.srClosenessPts ?? 0;
+  const nearestSrDistPct = recomputed.breakdown.nearestSrDistPct ?? 0;
+  const earlinessPts = recomputed.breakdown.earlinessPts;
+
+  const score = Math.min(
+    100,
+    timeframePts + srCountPts + srClosenessPts + earlinessPts + bbDivergencePts
+  );
+
+  return {
+    ...row,
+    livePrice,
+    change24hPct: nextChange,
+    setupConfidenceScore: score,
+    scoreBreakdown: {
+      timeframePts,
+      srCountPts,
+      srClosenessPts,
+      nearestSrDistPct,
+      earlinessPts,
+      bbDivergencePts,
+      bbExpansionPct,
+      distinctHtfCount,
+    },
+    matchedHtfLevels: updatedLevels,
+    wallProximityPct: updatedLevels[0]?.distancePct ?? row.wallProximityPct,
+    RiskToDidi: roundedRisk,
+    RiskToDidiPercentage: roundedRisk,
+    riskPct: roundedRisk,
+  };
+}
+
 export const ATS_STATE_SORT_PRIORITY: Record<AtsState, number> = {
   'STEP 2: REVERSAL CONFIRMED': 5,
   'STEP 1: THE WALL': 4,
