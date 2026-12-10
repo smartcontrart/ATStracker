@@ -1050,15 +1050,23 @@ function populateSetup1234Signals(
         if (!isValid) continue;
 
         // 2. Step 2 Confirmation:
-        //    Opposite BB CHANGES DIRECTION inward on a strictly LATER bar within candMaxAge
-        //    (must have moved outward/flat first rather than continuing a pre-existing trend,
-        //    and cannot fire while closing outside the outer band).
+        //    Opposite BB CHANGES DIRECTION inward on a bar at or after Step 1 within candMaxAge
+        //    (must have moved outward/flat at Step 1 or within the 1-3 bars leading into Step 1,
+        //    rather than continuing a long pre-existing trend, and cannot fire while closing
+        //    outside the outer band).
         let step2BarIdx = -1;
-        let sawOutward =
-          bbIdx >= 1 &&
-          (isBull
-            ? bbArr[bbIdx].upper >= bbArr[bbIdx - 1].upper
-            : bbArr[bbIdx].lower <= bbArr[bbIdx - 1].lower);
+        let sawOutward = false;
+        const outwardLookbackStart = Math.max(1, bbIdx - 3);
+        for (let j = outwardLookbackStart; j <= bbIdx; j++) {
+          if (
+            isBull
+              ? bbArr[j].upper >= bbArr[j - 1].upper
+              : bbArr[j].lower <= bbArr[j - 1].lower
+          ) {
+            sawOutward = true;
+            break;
+          }
+        }
         const confirmEnd = Math.min(bars.length - 1, barIdx + candMaxAge);
         for (let k = barIdx + 1; k <= confirmEnd; k++) {
           const bIdx = k - bbOffset;
