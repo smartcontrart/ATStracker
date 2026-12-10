@@ -129,7 +129,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     selectedAsset,
     uiPreferences,
     toggleUIPreference,
-    upsertSingleScreenerResult,
   } = useATSStore();
 
   const [payload, setPayload] = useState<MTFAssetPayload | null>(null);
@@ -167,7 +166,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
 
         const loaded = json as MTFAssetPayload;
         setPayload(loaded);
-        upsertSingleScreenerResult(loaded.screener);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Unable to fetch MTF chart data'
@@ -176,7 +174,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
         setLoading(false);
       }
     },
-    [upsertSingleScreenerResult]
+    []
   );
 
   useEffect(() => {

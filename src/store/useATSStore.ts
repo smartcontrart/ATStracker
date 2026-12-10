@@ -713,26 +713,10 @@ export const useATSStore = create<ATSStoreState>()(
           }
           map.set(result.symbol, result);
 
-          const existingSnap = state.snapshotCache[cat];
-          let nextSnap = existingSnap;
-          if (existingSnap) {
-            const snapMap = new Map<string, ScreenerResult>();
-            for (const s of existingSnap.results) snapMap.set(s.symbol, s);
-            snapMap.set(result.symbol, result);
-            nextSnap = {
-              ...existingSnap,
-              results: sortScreenerRows(Array.from(snapMap.values())),
-            };
-          }
-
           return {
             screenerResults: {
               ...state.screenerResults,
               [cat]: sortScreenerRows(Array.from(map.values())),
-            },
-            snapshotCache: {
-              ...state.snapshotCache,
-              [cat]: nextSnap,
             },
           };
         }),

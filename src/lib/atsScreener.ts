@@ -302,16 +302,22 @@ export function compareScreenerResults(
     if (b.setupHierarchyRank !== a.setupHierarchyRank) {
       return b.setupHierarchyRank - a.setupHierarchyRank;
     }
-    return a.RiskToDidi - b.RiskToDidi;
+    if (a.RiskToDidi !== b.RiskToDidi) {
+      return a.RiskToDidi - b.RiskToDidi;
+    }
+    return a.symbol.localeCompare(b.symbol);
   }
 
   if (sortKey === 'RISK') {
     if (aTier !== bTier) return bTier - aTier;
     if (a.RiskToDidi !== b.RiskToDidi) return a.RiskToDidi - b.RiskToDidi;
-    return b.setupHierarchyRank - a.setupHierarchyRank;
+    if (b.setupHierarchyRank !== a.setupHierarchyRank) {
+      return b.setupHierarchyRank - a.setupHierarchyRank;
+    }
+    return a.symbol.localeCompare(b.symbol);
   }
 
-  // Default ('STATE'): Fresh Entry Tier (S1/S2) -> Target-Hit Tier (S3/S4) -> Highest Score (0-100) -> S/R Count -> Higher TF Rank -> Tightest Risk to Didi
+  // Default ('STATE'): Fresh Entry Tier (S1/S2) -> Target-Hit Tier (S3/S4) -> Highest Score (0-100) -> S/R Count -> Higher TF Rank -> Tightest Risk to Didi -> Symbol
   if (aTier !== bTier) return bTier - aTier;
   if (b.setupConfidenceScore !== a.setupConfidenceScore) {
     return b.setupConfidenceScore - a.setupConfidenceScore;
@@ -325,7 +331,10 @@ export function compareScreenerResults(
   const stateDiff =
     ATS_STATE_SORT_PRIORITY[b.atsState] - ATS_STATE_SORT_PRIORITY[a.atsState];
   if (stateDiff !== 0) return stateDiff;
-  return a.RiskToDidi - b.RiskToDidi;
+  if (a.RiskToDidi !== b.RiskToDidi) {
+    return a.RiskToDidi - b.RiskToDidi;
+  }
+  return a.symbol.localeCompare(b.symbol);
 }
 
 const SHORT_KEY_LABELS: Record<string, string> = {

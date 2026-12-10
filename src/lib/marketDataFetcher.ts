@@ -111,9 +111,10 @@ async function fetchYahooFinanceSeries(
     category
   );
 
-  // 2003-01-01 still gives 24+ Annual (12M) bars (>=22 needed for 12M Jack_Minus1 & BB20)
+  // Always use identical history depth (2000-01-01) for both batch scans and chart clicks
+  // so path-dependent HTF indicators (12M/6M Parabolic SAR, Jack, BB) produce identical scores.
   const chartResult = await yahooFinance.chart(querySymbol, {
-    period1: fastScan ? '2003-01-01' : '2000-01-01',
+    period1: '2000-01-01',
     interval: '1d',
   });
 
@@ -244,7 +245,8 @@ async function fetchBinanceKlinesSeries(
   ];
 
   let lastErr: unknown = null;
-  const maxPages = fastScan ? 2 : 4; // 2000 days (~5.5y) on batch scan; 4000 days (~11y) on full chart
+  // Always fetch identical 4000-day (~11y) depth so 3M/6M/12M indicators match between screener and chart views
+  const maxPages = 4;
 
   for (const baseUrl of endpoints) {
     try {
