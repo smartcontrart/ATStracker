@@ -23,7 +23,7 @@ Exact 1:1 port of `setup1234.pine` (**Strict Mode**, `src/lib/atsIndicators.ts` 
    - **Intermediate TP1 (`S3·M7`):** Price reaches trigger-TF **`M7`** (1st black target dot / Bille 1) after Step 3 confirmation.
 3. **Step 4 (`S4` — `M20` Target Hit):**
    - Price reaches trigger-TF **`M20`** (2nd black target dot / Bille 2).
-4. **Multi-Day / Week / Month Lifecycle & Invalidation:** Setups remain monitored across their full lifecycle (`D` up to 25 bars, `W` up to 12 weeks, `M` up to 8 months, `3M/6M` up to 20 periods) until invalidated (any close breaks `Didi` by `> 0.5%`) or completed (close crosses `M20`, keeping fresh `S4` hits visible for 1–2 bars). Daily scans diff against the previous snapshot (`NEW`, `→S3`, `→M7`, `→S4`), show all active timeframes (`MTF: D:S3·M7 · W:S1-2`), and support a persisted **📌 Monitored** watchlist.
+4. **Multi-Day / Week / Month Lifecycle & Invalidation:** Setups remain monitored across their full lifecycle (`D` up to 25 bars, `W` up to 12 weeks, `M` up to 8 months, `3M/6M` up to 20 periods) until invalidated (any close breaks `Didi` by `> 0.5%`, or after Step 3 confirmation the opposite BB switches direction back outward / starts diverging again) or completed (close crosses `M20`, keeping fresh `S4` hits visible for 1–2 bars). Daily scans diff against the previous snapshot (`NEW`, `→S3`, `→M7`, `→S4`), show all active timeframes (`MTF: D:S3·M7 · W:S1-2`), and support a persisted **📌 Monitored** watchlist.
 
 ### 0–100 Conviction Score (v2)
 - **Timeframe Power (25 pts):** Trigger TF (`D`–`6M`) + Highest HTF S/R (`W`–`12M`).

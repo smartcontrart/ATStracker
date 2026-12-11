@@ -1126,6 +1126,24 @@ function populateSetup1234Signals(
         }
         const isConfirmed = step2BarIdx >= 0;
 
+        // Invalidation rule: once in Step 3 (opposite BB inverted inward), if the opposite BB
+        // switches direction back outward (starts diverging again) on any later bar, invalidate.
+        if (isConfirmed) {
+          let reDiverged = false;
+          for (let k = step2BarIdx + 1; k < bars.length; k++) {
+            const bIdx = k - bbOffset;
+            if (bIdx < 1 || bIdx >= bbArr.length) continue;
+            const turnedBackOutward = isBull
+              ? bbArr[bIdx].upper > bbArr[bIdx - 1].upper
+              : bbArr[bIdx].lower < bbArr[bIdx - 1].lower;
+            if (turnedBackOutward) {
+              reDiverged = true;
+              break;
+            }
+          }
+          if (reDiverged) continue;
+        }
+
         // Enforce exact display age window (candidate_max_age for S1, confirmed_max_age for S2/S3/S4)
         const maxDisplayAge = isConfirmed ? confMaxAge : candMaxAge;
         if (age > maxDisplayAge) continue;
