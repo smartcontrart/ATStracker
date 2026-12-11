@@ -251,6 +251,17 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     for (const m of payload.screener.matchedHtfLevels || []) {
       map.set(m.timeframe, activeSideType);
     }
+    // Also include backing HTF support/resistance timeframes from ANY active timeframe setup
+    for (const tf of ALL_TIMEFRAMES) {
+      const s = payload.timeframes[tf]?.setup1234;
+      if (!s || s.status === 'NONE' || !s.matchedLevels?.length) continue;
+      const sideType = s.isBull ? 'SUPPORT' : 'RESISTANCE';
+      for (const m of s.matchedLevels) {
+        if (!map.has(m.timeframe)) {
+          map.set(m.timeframe, sideType);
+        }
+      }
+    }
     for (const l of payload.screener.confluentWallLines) {
       if (!map.has(l.timeframe)) map.set(l.timeframe, 'SUPPORT');
     }
