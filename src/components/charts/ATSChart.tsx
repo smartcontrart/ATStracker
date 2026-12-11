@@ -826,12 +826,12 @@ export const ATSChart: React.FC<ATSChartProps> = ({
             const sideTag = data.setup1234.isBull ? 'BUY' : 'SELL';
             const stepChain =
               stepNum === 1
-                ? '1'
+                ? '1-2'
                 : stepNum === 2
-                ? '1→2'
+                ? '1-2→3'
                 : stepNum === 3
-                ? '1→2→3'
-                : '1→2→3→4';
+                ? '1-2→3·M7'
+                : '1-2→3→4';
             return (
               <Badge
                 variant={

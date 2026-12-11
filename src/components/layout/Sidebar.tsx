@@ -423,25 +423,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
             [
               {
                 step: 1 as StepNumber,
-                label: 'S1',
+                label: 'S1-2',
                 count: categoryStepCounts.s1,
-                title: `Step 1: The Wall (${categoryStepCounts.s1})`,
+                title: `Step 1-2: HTF Wall + Didi (${categoryStepCounts.s1})`,
                 onClass:
                   'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]',
               },
               {
                 step: 2 as StepNumber,
-                label: 'S2',
+                label: 'S3',
                 count: categoryStepCounts.s2,
-                title: `Step 2: Reversal Confirmed (${categoryStepCounts.s2})`,
+                title: `Step 3: Reversal Confirmed / Opposite BB Hook (${categoryStepCounts.s2})`,
                 onClass:
                   'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_10px_rgba(52,211,153,0.3)]',
               },
               {
                 step: 3 as StepNumber,
-                label: 'S3',
+                label: 'M7',
                 count: categoryStepCounts.s3,
-                title: `Step 3: TP1 M7 Hit (${categoryStepCounts.s3})`,
+                title: `Step 3 + TP1 M7 Hit (${categoryStepCounts.s3})`,
                 onClass:
                   'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_10px_rgba(34,211,238,0.3)]',
               },

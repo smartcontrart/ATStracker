@@ -443,12 +443,15 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   {payload.screener.setupSide !== 'NONE' && isActiveSetup
                     ? `${payload.screener.setupSide} · `
                     : ''}
-                  {payload.screener.atsState}
                   {payload.screener.atsState === 'STEP 1: THE WALL'
-                    ? ' (AGGRESSIVE)'
+                    ? 'STEP 1-2: WALL + DIDI (CANDIDATE)'
                     : payload.screener.atsState === 'STEP 2: REVERSAL CONFIRMED'
-                    ? ' (CONSERVATIVE)'
-                    : ''}
+                    ? 'STEP 3: REVERSAL CONFIRMED (OPPOSITE BB HOOK)'
+                    : payload.screener.atsState === 'STEP 3: TP1 (M7) HIT'
+                    ? 'STEP 3 · TP1 (M7) HIT'
+                    : payload.screener.atsState === 'STEP 4: TP2 (M20) HIT'
+                    ? 'STEP 4: TP2 (M20) HIT'
+                    : payload.screener.atsState}
                 </Badge>
 
                 {isActiveSetup &&
@@ -491,7 +494,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     >
                       MTF:{' '}
                       {payload.screener.activeTfSetups
-                        .map((s) => `${s.tf}:S${s.step}`)
+                        .map(
+                          (s) =>
+                            `${s.tf}:${
+                              s.step === 1
+                                ? 'S1-2'
+                                : s.step === 2
+                                ? 'S3'
+                                : s.step === 3
+                                ? 'S3·M7'
+                                : 'S4'
+                            }`
+                        )
                         .join(' · ')}
                     </span>
                   )}
@@ -655,10 +669,10 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   {payload.screener.atsState === 'STEP 4: TP2 (M20) HIT'
                     ? 'Step 4 reached: full reversal hit TP2 (M20 / Bille 2).'
                     : payload.screener.atsState === 'STEP 3: TP1 (M7) HIT'
-                    ? 'Step 3 reached: reversal hit TP1 (M7 / Bille 1); TP2 (M20) still ahead.'
+                    ? 'Step 3 confirmed & TP1 (M7 / Bille 1) hit; Step 4 (M20) still ahead.'
                     : payload.screener.atsState === 'STEP 2: REVERSAL CONFIRMED'
-                    ? 'Step 2 reversal is confirmed while TP1 remains open.'
-                    : 'Price is currently testing the wall (Step 1 aggressive zone).'}
+                    ? 'Step 3 reversal confirmed (opposite Bollinger Band turned inward).'
+                    : 'Step 1-2 active: HTF wall + Didi set (awaiting Step 3 opposite BB hook).'}
                 </>
               ) : (
                 <>
@@ -926,14 +940,14 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             label:
                               payload.screener.atsState ===
                               'STEP 2: REVERSAL CONFIRMED'
-                                ? 'Step & BB (S2 Hook)'
+                                ? 'Step & BB (S3 Hook)'
                                 : payload.screener.atsState ===
                                   'STEP 3: TP1 (M7) HIT'
-                                ? 'Step & BB (S3 M7)'
+                                ? 'Step & BB (S3·M7)'
                                 : payload.screener.atsState ===
                                   'STEP 4: TP2 (M20) HIT'
                                 ? 'Step & BB (S4 M20)'
-                                : `Step & BB (S1 ${
+                                : `Step & BB (S1-2 ${
                                     payload.screener.scoreBreakdown
                                       .bbExpansionPct >= 0
                                       ? '+'

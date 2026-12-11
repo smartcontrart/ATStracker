@@ -900,7 +900,61 @@ export function calculateTimeframeATS(
 }
 
 /**
- * Unified Multi-HTF 1-2-3-4 Setup Engine (based on `setup1234.pine` chronological state machine):
+ * Wilder's RMA ATR(14) — exact match to TradingView `ta.atr(14)`.
+ */
+function calculateATRSeries(bars: OHLCVBar[], period = 14): number[] {
+  const n = bars.length;
+  const atr = new Array<number>(n).fill(Number.NaN);
+  if (n < period) return atr;
+
+  const tr = new Array<number>(n).fill(0);
+  tr[0] = bars[0].high - bars[0].low;
+  for (let i = 1; i < n; i++) {
+    const prevClose = bars[i - 1].close;
+    tr[i] = Math.max(
+      bars[i].high - bars[i].low,
+      Math.abs(bars[i].high - prevClose),
+      Math.abs(bars[i].low - prevClose)
+    );
+  }
+
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += tr[i];
+  atr[period - 1] = sum / period;
+  for (let i = period; i < n; i++) {
+    atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+  }
+  return atr;
+}
+
+/**
+ * Exact port of `strong_bb_divergence` from `setup1234.pine` (lines 92-99):
+ * Both Typical-price Bollinger Bands must expand outward by >= 5% of ATR(14) for 2 consecutive bars.
+ */
+function hasStrongBBDivergence(
+  bbArr: BollingerBandPoint[],
+  atrArr: number[],
+  bbOffset: number,
+  barIdx: number
+): boolean {
+  for (let i = 0; i <= 1; i++) {
+    const k = barIdx - i;
+    const bbIdx = k - bbOffset;
+    if (bbIdx < 1 || bbIdx >= bbArr.length) return false;
+    const atrVal = atrArr[k];
+    if (!Number.isFinite(atrVal) || atrVal <= 0) return false;
+    const minMove = atrVal * 0.05;
+    const cur = bbArr[bbIdx];
+    const prev = bbArr[bbIdx - 1];
+    if (cur.upper - prev.upper < minMove || prev.lower - cur.lower < minMove) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Exact 1:1 port of `setup1234.pine` ("Setup Rebond Multi-HTF — Strict Mode"):
  * Single source of truth for S1 (Candidate), S2 (Confirmed), S3 (TP1 M7 Hit),
  * S4 (TP2 M20 Hit), and chart 1->2->3->4 markers + 2 Billes targets.
  */
@@ -910,40 +964,41 @@ function populateSetup1234Signals(
 ): void {
   const triggerTfs: Timeframe[] = ['D', 'W', 'M', '3M', '6M'];
 
-  // Keep setups alive across their full multi-day/week/month lifecycle until either
-  // invalidated (close breaks Didi SL) or completed (close crosses M20).
+  // Exact display age windows from setup1234.pine lines 15 & 364-367
   const CANDIDATE_MAX_AGE: Record<Timeframe, number> = {
-    D: 10,
-    W: 4,
-    M: 3,
-    '3M': 3,
-    '6M': 2,
-    '12M': 2,
+    D: 3,
+    W: 1,
+    M: 1,
+    '3M': 20,
+    '6M': 20,
+    '12M': 20,
   };
   const CONFIRMED_MAX_AGE: Record<Timeframe, number> = {
-    D: 25,
-    W: 12,
-    M: 8,
-    '3M': 6,
-    '6M': 4,
-    '12M': 3,
+    D: 8,
+    W: 1,
+    M: 2,
+    '3M': 20,
+    '6M': 20,
+    '12M': 20,
   };
+  // HTF approach tolerance (1.0%) & wick overshoot tolerance (1.0% W/M, 1.4% 3M/6M/12M)
   const TOL_APP_BY_HTF: Record<Timeframe, number> = {
-    D: 0.015,
-    W: 0.02,
-    M: 0.025,
-    '3M': 0.04,
-    '6M': 0.045,
-    '12M': 0.05,
+    D: 0.01,
+    W: 0.01,
+    M: 0.01,
+    '3M': 0.01,
+    '6M': 0.01,
+    '12M': 0.01,
   };
   const TOL_BRK_BY_HTF: Record<Timeframe, number> = {
     D: 0.01,
-    W: 0.012,
-    M: 0.013,
-    '3M': 0.015,
-    '6M': 0.015,
-    '12M': 0.016,
+    W: 0.01,
+    M: 0.01,
+    '3M': 0.014,
+    '6M': 0.014,
+    '12M': 0.014,
   };
+  const INVALID_WINDOW = 10;
   const INVALID_TOL = 0.005;
 
   for (const tf of triggerTfs) {
@@ -971,6 +1026,7 @@ function populateSetup1234Signals(
     const bbOffset = bars.length - bbArr.length;
     const sma7Offset = bars.length - tfData.sma7.length;
     const sma20Offset = bars.length - tfData.sma20.length;
+    const atrArr = calculateATRSeries(bars, 14);
 
     const candMaxAge = CANDIDATE_MAX_AGE[tf];
     const confMaxAge = CONFIRMED_MAX_AGE[tf];
@@ -1001,13 +1057,17 @@ function populateSetup1234Signals(
       if (bbIdx < 2 || bbIdx >= bbArr.length) continue;
 
       const bbAtBar = bbArr[bbIdx];
+      const prevBbAtBar = bbArr[bbIdx - 1];
       if (bbAtBar.upper <= bbAtBar.lower) continue;
 
-      // Require an actual Bollinger Band exit (price breaks outside Typical-price BB)
-      // Note: strong 2-bar ATR divergence is scored in Pillar 5 rather than hard-filtering
-      // valid setups like downtrend BB exits (e.g. TFC W).
-      const bullBreakout = testBar.low <= bbAtBar.lower * 1.001;
-      const bearBreakout = testBar.high >= bbAtBar.upper * 0.999;
+      // Exact setup1234.pine lines 363, 374-388: 2-bar ATR BB divergence + 0.5% band breakout
+      const isDiverging = hasStrongBBDivergence(bbArr, atrArr, bbOffset, barIdx);
+      if (!isDiverging) continue;
+
+      const bullBreakout = testBar.low <= bbAtBar.lower * (1 - 0.005);
+      const bearBreakout =
+        testBar.high >= bbAtBar.upper * (1 + 0.005) &&
+        bbAtBar.lower < prevBbAtBar.lower;
 
       if (!bullBreakout && !bearBreakout) continue;
 
@@ -1019,12 +1079,13 @@ function populateSetup1234Signals(
         const isBull = sideKey === 'BULL';
         const priceLevel = isBull ? testBar.low : testBar.high;
 
-        // 1. Invalidation checks across the ENTIRE active lifetime (Didi SL intact)
+        // 1. Invalidation checks (exact setup1234.pine lines 413-427 / 458-471)
         let isValid = true;
         const invalidFloor = priceLevel * (1 - INVALID_TOL);
         const invalidCeil = priceLevel * (1 + INVALID_TOL);
+        const maxInvalidEnd = Math.min(bars.length - 1, barIdx + INVALID_WINDOW);
 
-        for (let k = barIdx; k < bars.length; k++) {
+        for (let k = barIdx; k <= maxInvalidEnd; k++) {
           if (isBull ? bars[k].close < invalidFloor : bars[k].close > invalidCeil) {
             isValid = false;
             break;
@@ -1032,10 +1093,9 @@ function populateSetup1234Signals(
         }
         if (!isValid) continue;
 
-        // Expire older setups that already closed across SMA20 more than 1 bar ago
-        // (keeps fresh S4 TP2 M20 hits visible for 1-2 bars)
+        // Closing across SMA20 on a subsequent bar finalizes/invalidates the setup (lines 423-427 / 467-471)
         if (age > 0) {
-          for (let k = barIdx + 1; k < bars.length - 2; k++) {
+          for (let k = barIdx + 1; k < bars.length; k++) {
             const s20Idx = k - sma20Offset;
             const s20AtK =
               s20Idx >= 0 && s20Idx < tfData.sma20.length
@@ -1049,49 +1109,24 @@ function populateSetup1234Signals(
         }
         if (!isValid) continue;
 
-        // 2. Step 2 Confirmation:
-        //    Opposite BB CHANGES DIRECTION inward on a bar at or after Step 1 within candMaxAge
-        //    (must have moved outward/flat at Step 1 or within the 1-3 bars leading into Step 1,
-        //    rather than continuing a long pre-existing trend, and cannot fire while closing
-        //    outside the outer band).
+        // 2. Step 2 Confirmation (exact setup1234.pine lines 430-435 / 474-479):
+        //    Opposite BB reverses direction on a strictly LATER bar within candidate_confirmation_window
         let step2BarIdx = -1;
-        let sawOutward = false;
-        const outwardLookbackStart = Math.max(1, bbIdx - 3);
-        for (let j = outwardLookbackStart; j <= bbIdx; j++) {
-          if (
-            isBull
-              ? bbArr[j].upper >= bbArr[j - 1].upper
-              : bbArr[j].lower <= bbArr[j - 1].lower
-          ) {
-            sawOutward = true;
-            break;
-          }
-        }
         const confirmEnd = Math.min(bars.length - 1, barIdx + candMaxAge);
         for (let k = barIdx + 1; k <= confirmEnd; k++) {
           const bIdx = k - bbOffset;
           if (bIdx < 1 || bIdx >= bbArr.length) continue;
-          const movedOutward = isBull
-            ? bbArr[bIdx].upper >= bbArr[bIdx - 1].upper
-            : bbArr[bIdx].lower <= bbArr[bIdx - 1].lower;
-          if (movedOutward) {
-            sawOutward = true;
-            continue;
-          }
           const hookedInward = isBull
             ? bbArr[bIdx].upper < bbArr[bIdx - 1].upper
             : bbArr[bIdx].lower > bbArr[bIdx - 1].lower;
-          const stillOutside = isBull
-            ? bars[k].close < bbArr[bIdx].lower
-            : bars[k].close > bbArr[bIdx].upper;
-          if (hookedInward && sawOutward && !stillOutside) {
+          if (hookedInward) {
             step2BarIdx = k;
             break;
           }
         }
         const isConfirmed = step2BarIdx >= 0;
 
-        // Enforce display age window (candidateMaxAge for S1, confirmedMaxAge for S2/S3/S4)
+        // Enforce exact display age window (candidate_max_age for S1, confirmed_max_age for S2/S3/S4)
         const maxDisplayAge = isConfirmed ? confMaxAge : candMaxAge;
         if (age > maxDisplayAge) continue;
 

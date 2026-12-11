@@ -1015,12 +1015,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    STEP 1 • The Wall
+                    STEP 1-2 • Wall + Didi
                   </p>
                   <p className="mt-1 text-2xl font-black font-mono text-amber-700 dark:text-amber-400">
                     {step1Count}{' '}
                     <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
-                      (Aggressive · Phase 2)
+                      (Candidate · Aggressive)
                     </span>
                   </p>
                 </div>
@@ -1047,12 +1047,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
                   <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    STEP 2 • Reversal Confirmed
+                    STEP 3 • Reversal Confirmed
                   </p>
                   <p className="mt-1 text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
                     {step2Count}{' '}
                     <span className="text-xs font-normal text-slate-500 dark:text-zinc-500">
-                      (Conservative · Phase 3)
+                      (Opposite BB Hook)
                     </span>
                   </p>
                 </div>
@@ -1372,8 +1372,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 [
                   {
                     step: 1 as StepNumber,
-                    label: 'S1',
-                    title: 'Step 1: The Wall (Aggressive BB exit into HTF S/R)',
+                    label: 'S1-2',
+                    title: 'Step 1-2: HTF Wall + Didi (Candidate BB exit into HTF S/R)',
                     count: step1Count,
                     onClass:
                       'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_12px_rgba(245,158,11,0.35)]',
@@ -1383,8 +1383,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   },
                   {
                     step: 2 as StepNumber,
-                    label: 'S2',
-                    title: 'Step 2: Reversal Confirmed (Opposite BB hooked inward, TP1 open)',
+                    label: 'S3',
+                    title: 'Step 3: Reversal Confirmed (Opposite BB hooked inward, TP1 open)',
                     count: step2Count,
                     onClass:
                       'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_12px_rgba(52,211,153,0.35)]',
@@ -1395,8 +1395,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   },
                   {
                     step: 3 as StepNumber,
-                    label: 'S3',
-                    title: 'Step 3: TP1 (M7 / Bille 1) Hit on trigger timeframe',
+                    label: 'S3·M7',
+                    title: 'Step 3 + TP1 (M7 / Bille 1) Hit on trigger timeframe',
                     count: step3Count,
                     onClass:
                       'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black dark:shadow-[0_0_12px_rgba(34,211,238,0.35)]',
@@ -1515,7 +1515,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800'
                       )}
                     >
-                      <span>S1→S2</span>
+                      <span>→S3</span>
                       <span className="rounded bg-black/15 px-1 text-[10px] font-extrabold">
                         {todayTransitionCounts.upS2}
                       </span>
@@ -1877,7 +1877,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-500/50 dark:bg-violet-500/15 dark:text-violet-300'
                                 )}
                               >
-                                S{rowStep}
+                                {rowStep === 1
+                                  ? 'S1-2'
+                                  : rowStep === 2
+                                  ? 'S3'
+                                  : rowStep === 3
+                                  ? 'S3·M7'
+                                  : 'S4'}
                               </Badge>
                             )}
                             {isActive &&
@@ -1920,9 +1926,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                   {row.setupTransition === 'NEW_S1'
                                     ? 'NEW'
                                     : row.setupTransition === 'UP_S2'
-                                    ? 'S1→S2'
-                                    : row.setupTransition === 'UP_S3'
                                     ? '→S3'
+                                    : row.setupTransition === 'UP_S3'
+                                    ? '→M7'
                                     : '→S4'}
                                 </span>
                               )}
@@ -1954,7 +1960,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     key={`${s.tf}-${s.step}`}
                                     className="rounded border border-slate-200 bg-slate-50 px-1 py-0 font-bold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                                   >
-                                    {s.tf}:S{s.step}
+                                    {s.tf}:
+                                    {s.step === 1
+                                      ? 'S1-2'
+                                      : s.step === 2
+                                      ? 'S3'
+                                      : s.step === 3
+                                      ? 'S3·M7'
+                                      : 'S4'}
                                   </span>
                                 ))}
                               </div>
