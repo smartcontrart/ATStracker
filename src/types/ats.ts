@@ -184,6 +184,8 @@ export interface TimeframeSetup1234 {
   isBull: boolean;
   signalBarTime: string | null;
   signalPriceLevel: number | null;
+  /** Number of bars elapsed since the Step 1 signal bar (0 = current bar) */
+  ageBars?: number;
   confluenceText: string;
   tp1Sma7: number | null;
   tp2Sma20: number | null;
@@ -285,6 +287,16 @@ export interface SetupScoreBreakdown {
   distinctHtfCount: number;
 }
 
+export type SetupTransition = 'NEW_S1' | 'UP_S2' | 'UP_S3' | 'UP_S4' | 'ONGOING';
+
+export interface ActiveTimeframeSetupBadge {
+  tf: Timeframe;
+  step: 1 | 2 | 3 | 4;
+  side: 'BUY' | 'SELL';
+  startedAt: string | null;
+  ageBars: number;
+}
+
 export interface AtsStateDetectionResult {
   state: AtsState;
   setupSide: 'BUY' | 'SELL' | 'NONE';
@@ -307,6 +319,12 @@ export interface AtsStateDetectionResult {
   tp1M7Price?: number | null;
   /** Trigger-TF M20 price (TP2 for 50/50 R/R calculation) */
   tp2M20Price?: number | null;
+  /** ISO date of the original Step 1 bar for the primary setup */
+  setupStartedAt?: string | null;
+  /** Number of bars elapsed on the trigger TF since Step 1 */
+  setupAgeBars?: number;
+  /** All active S1-S4 setups detected across all trigger timeframes on this asset */
+  activeTfSetups?: ActiveTimeframeSetupBadge[];
   clusterLines: ATSBaseline[];
   gatekeeperChecks: {
     didNotKnockout: boolean;
@@ -353,6 +371,14 @@ export interface ScreenerResult {
   tp1M7Price?: number | null;
   /** Trigger-TF M20 price (TP2 for 50/50 R/R calculation) */
   tp2M20Price?: number | null;
+  /** ISO date of the original Step 1 bar for the primary setup */
+  setupStartedAt?: string | null;
+  /** Number of bars elapsed on the trigger TF since Step 1 */
+  setupAgeBars?: number;
+  /** All active S1-S4 setups across trigger timeframes (e.g. D:S3 · W:S1 · M:S1) */
+  activeTfSetups?: ActiveTimeframeSetupBadge[];
+  /** Daily state transition vs previous snapshot (NEW_S1, UP_S2, UP_S3, UP_S4, ONGOING) */
+  setupTransition?: SetupTransition | null;
   gatekeeperChecks: AtsStateDetectionResult['gatekeeperChecks'];
   isAtWall: boolean;
   isAtSupportWall: boolean;

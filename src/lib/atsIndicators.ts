@@ -910,20 +910,22 @@ function populateSetup1234Signals(
 ): void {
   const triggerTfs: Timeframe[] = ['D', 'W', 'M', '3M', '6M'];
 
+  // Keep setups alive across their full multi-day/week/month lifecycle until either
+  // invalidated (close breaks Didi SL) or completed (close crosses M20).
   const CANDIDATE_MAX_AGE: Record<Timeframe, number> = {
-    D: 3,
-    W: 1,
-    M: 1,
-    '3M': 2,
+    D: 10,
+    W: 4,
+    M: 3,
+    '3M': 3,
     '6M': 2,
     '12M': 2,
   };
   const CONFIRMED_MAX_AGE: Record<Timeframe, number> = {
-    D: 8,
-    W: 3,
-    M: 3,
-    '3M': 3,
-    '6M': 3,
+    D: 25,
+    W: 12,
+    M: 8,
+    '3M': 6,
+    '6M': 4,
     '12M': 3,
   };
   const TOL_APP_BY_HTF: Record<Timeframe, number> = {
@@ -942,7 +944,6 @@ function populateSetup1234Signals(
     '6M': 0.015,
     '12M': 0.016,
   };
-  const INVALID_WINDOW = 10;
   const INVALID_TOL = 0.005;
 
   for (const tf of triggerTfs) {
@@ -1018,13 +1019,12 @@ function populateSetup1234Signals(
         const isBull = sideKey === 'BULL';
         const priceLevel = isBull ? testBar.low : testBar.high;
 
-        // 1. Invalidation checks (setup1234.pine lines 413-427 / 458-471)
+        // 1. Invalidation checks across the ENTIRE active lifetime (Didi SL intact)
         let isValid = true;
         const invalidFloor = priceLevel * (1 - INVALID_TOL);
         const invalidCeil = priceLevel * (1 + INVALID_TOL);
-        const maxInvalidEnd = Math.min(bars.length - 1, barIdx + INVALID_WINDOW);
 
-        for (let k = barIdx; k <= maxInvalidEnd; k++) {
+        for (let k = barIdx; k < bars.length; k++) {
           if (isBull ? bars[k].close < invalidFloor : bars[k].close > invalidCeil) {
             isValid = false;
             break;
@@ -1339,6 +1339,7 @@ function populateSetup1234Signals(
       isBull: bestCandidate.isBull,
       signalBarTime: signalBar.time,
       signalPriceLevel: bestCandidate.priceLevel,
+      ageBars: bestCandidate.age,
       confluenceText: Array.from(
         new Set(bestCandidate.matchedLevels.map((l) => l.label))
       )

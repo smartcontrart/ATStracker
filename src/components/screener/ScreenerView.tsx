@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Info,
   Layers,
+  Pin,
   Plus,
   RefreshCw,
   Search,
@@ -55,6 +56,7 @@ import { refreshLiveQuotesForCategory } from '@/lib/liveQuoteRescore';
 import { cn, formatPrice } from '@/lib/utils';
 import {
   type DirectionFilter,
+  monitoredKey,
   type StepNumber,
   type StockIndexFilter,
   useATSStore,
@@ -180,10 +182,16 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     clearIndexFilters,
     toggleSectorFilter,
     clearSectorFilters,
+    monitoredSetups,
+    toggleMonitoredSetup,
   } = useATSStore();
 
   const [tickerInput, setTickerInput] = useState('');
   const [tableSearch, setTableSearch] = useState('');
+  const [onlyMonitored, setOnlyMonitored] = useState(false);
+  const [transitionFilter, setTransitionFilter] = useState<
+    'ALL' | 'TODAY' | 'UP_S2'
+  >('ALL');
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState<number>(60);
   const [snapshotLoading, setSnapshotLoading] = useState<boolean>(false);
@@ -647,9 +655,48 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     [activeSort, rows]
   );
 
+  const monitoredCountForCategory = useMemo(() => {
+    const prefix = `${activeCategory}:`;
+    return Object.keys(monitoredSetups).filter((k) => k.startsWith(prefix))
+      .length;
+  }, [activeCategory, monitoredSetups]);
+
+  const todayTransitionCounts = useMemo(() => {
+    let today = 0;
+    let upS2 = 0;
+    for (const r of rows) {
+      if (
+        r.setupTransition === 'NEW_S1' ||
+        r.setupTransition === 'UP_S2' ||
+        r.setupTransition === 'UP_S3' ||
+        r.setupTransition === 'UP_S4'
+      ) {
+        today++;
+        if (r.setupTransition === 'UP_S2') upS2++;
+      }
+    }
+    return { today, upS2 };
+  }, [rows]);
+
   const filteredRows = useMemo(() => {
     const query = tableSearch.trim().toUpperCase();
     return sortedRows.filter((r) => {
+      if (onlyMonitored && !monitoredSetups[monitoredKey(r.category, r.symbol)]) {
+        return false;
+      }
+      if (transitionFilter === 'TODAY') {
+        if (
+          r.setupTransition !== 'NEW_S1' &&
+          r.setupTransition !== 'UP_S2' &&
+          r.setupTransition !== 'UP_S3' &&
+          r.setupTransition !== 'UP_S4'
+        ) {
+          return false;
+        }
+      } else if (transitionFilter === 'UP_S2') {
+        if (r.setupTransition !== 'UP_S2') return false;
+      }
+
       if (!matchesIndexFilter(r)) return false;
       if (!matchesSectorFilter(r)) return false;
       if (!matchesTimeframeFilter(r)) return false;
@@ -698,8 +745,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     matchesIndexFilter,
     matchesSectorFilter,
     matchesTimeframeFilter,
+    monitoredSetups,
+    onlyMonitored,
     sortedRows,
     tableSearch,
+    transitionFilter,
     uiPreferences.directionFilter,
   ]);
 
@@ -1400,6 +1450,81 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               })}
             </div>
 
+            {/* Monitored Watchlist & Daily Transitions Filter */}
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
+              <button
+                type="button"
+                title="Show only setups you pinned to your Monitored watchlist"
+                onClick={() => setOnlyMonitored((v) => !v)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                  onlyMonitored
+                    ? 'bg-amber-500 text-black shadow-sm'
+                    : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                )}
+              >
+                <Pin className={cn('h-3 w-3', onlyMonitored && 'fill-current')} />
+                <span>Monitored</span>
+                <span
+                  className={cn(
+                    'rounded px-1 text-[10px] font-extrabold',
+                    onlyMonitored
+                      ? 'bg-black/20 text-black'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  )}
+                >
+                  {monitoredCountForCategory}
+                </span>
+              </button>
+
+              {todayTransitionCounts.today > 0 && (
+                <>
+                  <button
+                    type="button"
+                    title="Filter to setups that triggered or upgraded step today vs yesterday's snapshot"
+                    onClick={() =>
+                      setTransitionFilter((prev) =>
+                        prev === 'TODAY' ? 'ALL' : 'TODAY'
+                      )
+                    }
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                      transitionFilter === 'TODAY'
+                        ? 'bg-sky-600 text-white shadow-sm dark:bg-cyan-400 dark:text-black'
+                        : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                    )}
+                  >
+                    <span>Today</span>
+                    <span className="rounded bg-black/15 px-1 text-[10px] font-extrabold">
+                      {todayTransitionCounts.today}
+                    </span>
+                  </button>
+                  {todayTransitionCounts.upS2 > 0 && (
+                    <button
+                      type="button"
+                      title="Show only setups that just upgraded to Step 2 today"
+                      onClick={() =>
+                        setTransitionFilter((prev) =>
+                          prev === 'UP_S2' ? 'ALL' : 'UP_S2'
+                        )
+                      }
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-xs font-bold transition-colors',
+                        transitionFilter === 'UP_S2'
+                          ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black'
+                          : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-[#10141f] dark:text-zinc-300 dark:hover:bg-zinc-800'
+                      )}
+                    >
+                      <span>S1→S2</span>
+                      <span className="rounded bg-black/15 px-1 text-[10px] font-extrabold">
+                        {todayTransitionCounts.upS2}
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+
             {/* Timeframe Filter (BB Exit Trigger TF or Backing HTF Wall) */}
             <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#080a0f]">
               <button
@@ -1643,6 +1768,42 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       <TableCell className="align-top">
                         <div>
                           <div className="flex items-center gap-1.5">
+                            {(() => {
+                              const pinned =
+                                monitoredSetups[
+                                  monitoredKey(row.category, row.symbol)
+                                ];
+                              return (
+                                <button
+                                  type="button"
+                                  title={
+                                    pinned
+                                      ? `Pinned @ ${formatPrice(
+                                          pinned.entryPrice,
+                                          row.category
+                                        )} — click to unpin`
+                                      : 'Pin to Monitored watchlist'
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleMonitoredSetup(row);
+                                  }}
+                                  className={cn(
+                                    'rounded p-0.5 transition-colors',
+                                    pinned
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-slate-300 hover:text-amber-600 dark:text-zinc-700 dark:hover:text-amber-400'
+                                  )}
+                                >
+                                  <Pin
+                                    className={cn(
+                                      'h-3.5 w-3.5',
+                                      pinned && 'fill-current'
+                                    )}
+                                  />
+                                </button>
+                              );
+                            })()}
                             <span className="font-mono text-sm font-black text-slate-950 group-hover:text-amber-700 dark:text-white dark:group-hover:text-amber-400 transition-colors">
                               {row.displaySymbol}
                             </span>
@@ -1743,7 +1904,81 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                 {row.atsState}
                               </Badge>
                             )}
+                            {isActive &&
+                              row.setupTransition &&
+                              row.setupTransition !== 'ONGOING' && (
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase',
+                                    row.setupTransition === 'UP_S2'
+                                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                                      : row.setupTransition === 'NEW_S1'
+                                      ? 'bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+                                      : 'bg-sky-100 text-sky-800 border border-sky-300 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/40'
+                                  )}
+                                >
+                                  {row.setupTransition === 'NEW_S1'
+                                    ? 'NEW'
+                                    : row.setupTransition === 'UP_S2'
+                                    ? 'S1→S2'
+                                    : row.setupTransition === 'UP_S3'
+                                    ? '→S3'
+                                    : '→S4'}
+                                </span>
+                              )}
+                            {isActive &&
+                              typeof row.setupAgeBars === 'number' &&
+                              row.setupAgeBars > 0 && (
+                                <span
+                                  title={
+                                    row.setupStartedAt
+                                      ? `Setup started ${row.setupStartedAt}`
+                                      : undefined
+                                  }
+                                  className="font-mono text-[9px] font-semibold text-slate-400 dark:text-zinc-500"
+                                >
+                                  {row.setupAgeBars}
+                                  {row.bbExitTimeframe?.toLowerCase()}
+                                </span>
+                              )}
                           </div>
+                          {isActive &&
+                            row.activeTfSetups &&
+                            row.activeTfSetups.length > 1 && (
+                              <div className="flex flex-wrap items-center gap-1 font-mono text-[9px]">
+                                <span className="text-slate-400 dark:text-zinc-500 uppercase">
+                                  MTF:
+                                </span>
+                                {row.activeTfSetups.map((s) => (
+                                  <span
+                                    key={`${s.tf}-${s.step}`}
+                                    className="rounded border border-slate-200 bg-slate-50 px-1 py-0 font-bold text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                  >
+                                    {s.tf}:S{s.step}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          {(() => {
+                            const pinned =
+                              monitoredSetups[
+                                monitoredKey(row.category, row.symbol)
+                              ];
+                            if (!pinned || pinned.entryPrice <= 0) return null;
+                            const pnlPct =
+                              ((row.livePrice - pinned.entryPrice) /
+                                pinned.entryPrice) *
+                              100 *
+                              (pinned.side === 'SELL' ? -1 : 1);
+                            return (
+                              <div className="font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                📌 Pinned @{' '}
+                                {formatPrice(pinned.entryPrice, row.category)} (
+                                {pnlPct >= 0 ? '+' : ''}
+                                {pnlPct.toFixed(1)}%)
+                              </div>
+                            );
+                          })()}
                           {isActive && row.scoreBreakdown && (
                             <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-500">
                               TF {row.scoreBreakdown.timeframePts} · S/R{' '}

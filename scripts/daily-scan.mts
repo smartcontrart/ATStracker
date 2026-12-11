@@ -24,10 +24,14 @@ import {
 } from '../src/lib/assetUniverses.ts';
 import {
   compareScreenerResults,
+  getSetupStepNumber,
   isAnyStepState,
 } from '../src/lib/atsScreener.ts';
 import { buildMTFAssetPayload } from '../src/lib/marketDataFetcher.ts';
-import { encodeCompactSnapshot } from '../src/lib/snapshotCodec.ts';
+import {
+  decodeCompactSnapshot,
+  encodeCompactSnapshot,
+} from '../src/lib/snapshotCodec.ts';
 import type { AssetCategory, ScreenerResult } from '../src/types/ats.ts';
 
 interface SnapshotPayload {
@@ -536,6 +540,57 @@ async function scanCategory(params: {
   };
 }
 
+function applyDailyTransitions(
+  prevDir: string | null,
+  category: AssetCategory,
+  results: ScreenerResult[]
+): void {
+  const prevStepBySymbol = new Map<string, 1 | 2 | 3 | 4>();
+  let hasPrev = false;
+
+  if (prevDir) {
+    try {
+      const file = path.join(prevDir, `${category}.json`);
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const decoded = decodeCompactSnapshot(parsed);
+        for (const r of decoded.results) {
+          const st = getSetupStepNumber(r.atsState);
+          if (st !== null) prevStepBySymbol.set(r.symbol, st);
+        }
+        hasPrev = decoded.results.length > 0;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  for (const r of results) {
+    const curStep = getSetupStepNumber(r.atsState);
+    if (curStep === null) {
+      r.setupTransition = null;
+      continue;
+    }
+    if (!hasPrev) {
+      r.setupTransition =
+        (r.setupAgeBars ?? 0) === 0 && curStep === 1 ? 'NEW_S1' : 'ONGOING';
+      continue;
+    }
+    const prevStep = prevStepBySymbol.get(r.symbol) ?? null;
+    if (curStep === 1 && prevStep === null) {
+      r.setupTransition = 'NEW_S1';
+    } else if (curStep === 2 && (prevStep === null || prevStep < 2)) {
+      r.setupTransition = 'UP_S2';
+    } else if (curStep === 3 && (prevStep === null || prevStep < 3)) {
+      r.setupTransition = 'UP_S3';
+    } else if (curStep === 4 && (prevStep === null || prevStep < 4)) {
+      r.setupTransition = 'UP_S4';
+    } else {
+      r.setupTransition = 'ONGOING';
+    }
+  }
+}
+
 function readPreviousUniverses(prevDir: string | null): Record<string, string[]> | undefined {
   if (!prevDir) return undefined;
   try {
@@ -617,6 +672,7 @@ async function main() {
       universes,
       concurrency,
     });
+    applyDailyTransitions(prevDir, 'stocks', stocksSnap.results);
     fs.writeFileSync(
       path.join(outDir, 'stocks.json'),
       JSON.stringify(encodeCompactSnapshot(stocksSnap))
@@ -645,6 +701,7 @@ async function main() {
       universes: { top100: TOP_100_CRYPTO_TICKERS },
       concurrency: Math.min(8, concurrency + 2),
     });
+    applyDailyTransitions(prevDir, 'crypto', cryptoSnap.results);
     fs.writeFileSync(
       path.join(outDir, 'crypto.json'),
       JSON.stringify(encodeCompactSnapshot(cryptoSnap))
@@ -667,6 +724,7 @@ async function main() {
       universes: { top50: TOP_50_FOREX_TICKERS },
       concurrency,
     });
+    applyDailyTransitions(prevDir, 'forex', forexSnap.results);
     fs.writeFileSync(
       path.join(outDir, 'forex.json'),
       JSON.stringify(encodeCompactSnapshot(forexSnap))

@@ -10,7 +10,32 @@ import {
   reScoreScreenerRowWithLiveQuote,
   type ScreenerSortKey,
 } from '@/lib/atsScreener';
-import type { AssetCategory, ScreenerResult, Timeframe } from '@/types/ats';
+import type {
+  AssetCategory,
+  AtsState,
+  ScreenerResult,
+  Timeframe,
+} from '@/types/ats';
+
+export interface MonitoredSetupEntry {
+  symbol: string;
+  displaySymbol: string;
+  name?: string;
+  category: AssetCategory;
+  pinnedAt: string;
+  triggerTf: Timeframe | null;
+  side: 'BUY' | 'SELL' | 'NONE';
+  entryPrice: number;
+  didiSL: number;
+  tp1M7: number | null;
+  tp2M20: number | null;
+  initialState: AtsState;
+  initialScore: number;
+}
+
+export function monitoredKey(category: AssetCategory, symbol: string): string {
+  return `${category}:${symbol.toUpperCase()}`;
+}
 
 export type { StockSector };
 
@@ -157,6 +182,7 @@ interface ATSStoreState {
     category: AssetCategory;
   };
   uiPreferences: ATSUIPreferences;
+  monitoredSetups: Record<string, MonitoredSetupEntry>;
 
   screenerResults: Record<AssetCategory, ScreenerResult[]>;
   screenerLoading: Record<AssetCategory, boolean>;
@@ -197,6 +223,8 @@ interface ATSStoreState {
   clearIndexFilters: () => void;
   toggleSectorFilter: (sector: StockSector) => void;
   clearSectorFilters: () => void;
+  toggleMonitoredSetup: (row: ScreenerResult) => void;
+  removeMonitoredSetup: (symbol: string, category: AssetCategory) => void;
 
   startCategoryScan: (
     category: AssetCategory,
@@ -252,6 +280,7 @@ export const useATSStore = create<ATSStoreState>()(
         indexFilters: [],
         sectorFilters: [],
       },
+      monitoredSetups: {},
 
       screenerResults: {
         stocks: [],
@@ -782,6 +811,41 @@ export const useATSStore = create<ATSStoreState>()(
           };
         }),
 
+      toggleMonitoredSetup: (row) =>
+        set((state) => {
+          const key = monitoredKey(row.category, row.symbol);
+          const next = { ...state.monitoredSetups };
+          if (next[key]) {
+            delete next[key];
+          } else {
+            next[key] = {
+              symbol: row.symbol,
+              displaySymbol: row.displaySymbol,
+              name: row.name,
+              category: row.category,
+              pinnedAt: new Date().toISOString(),
+              triggerTf: row.bbExitTimeframe,
+              side: row.setupSide,
+              entryPrice: row.livePrice,
+              didiSL: row.didiPrice,
+              tp1M7: row.tp1M7Price ?? null,
+              tp2M20: row.tp2M20Price ?? null,
+              initialState: row.atsState,
+              initialScore: row.setupConfidenceScore,
+            };
+          }
+          return { monitoredSetups: next };
+        }),
+
+      removeMonitoredSetup: (symbol, category) =>
+        set((state) => {
+          const key = monitoredKey(category, symbol);
+          if (!state.monitoredSetups[key]) return {};
+          const next = { ...state.monitoredSetups };
+          delete next[key];
+          return { monitoredSetups: next };
+        }),
+
       finishCategoryScan: (category, error = null) =>
         set((state) => ({
           screenerLoading: {
@@ -809,6 +873,7 @@ export const useATSStore = create<ATSStoreState>()(
         activeCategory: state.activeCategory,
         selectedAsset: state.selectedAsset,
         uiPreferences: state.uiPreferences,
+        monitoredSetups: state.monitoredSetups,
       }),
     }
   )

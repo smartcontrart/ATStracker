@@ -2,6 +2,7 @@ import { getStockSector } from '../data/stockSectors.ts';
 import { flattenTimeframeBaselines } from './atsIndicators.ts';
 import { ALL_TIMEFRAMES, HIGHER_TIMEFRAMES } from '../types/ats.ts';
 import type {
+  ActiveTimeframeSetupBadge,
   AssetCategory,
   ATSBaseline,
   AtsState,
@@ -999,6 +1000,8 @@ export function detectAtsSetup(assetData: {
     didiPrice: number;
     tp1M7Price: number | null;
     tp2M20Price: number | null;
+    setupStartedAt: string | null;
+    setupAgeBars: number;
     riskToDidiPct: number;
     phase3HookedInward: boolean;
     phase2Diverging: boolean;
@@ -1006,6 +1009,7 @@ export function detectAtsSetup(assetData: {
 
   let bestFreshMatch: CandidateMatch | null = null;
   let bestMatureMatch: CandidateMatch | null = null;
+  const activeTfSetups: ActiveTimeframeSetupBadge[] = [];
 
   for (const triggerTf of TRIGGER_TIMEFRAMES_DESC) {
     const tfData = timeframes[triggerTf];
@@ -1014,6 +1018,16 @@ export function detectAtsSetup(assetData: {
 
     const side: 'BUY' | 'SELL' = setup.isBull ? 'BUY' : 'SELL';
     const didiPrice = setup.signalPriceLevel ?? livePrice;
+    const setupStartedAt = setup.signalBarTime ?? null;
+    const setupAgeBars = setup.ageBars ?? 0;
+
+    activeTfSetups.push({
+      tf: triggerTf,
+      step: setup.stepNumber,
+      side,
+      startedAt: setupStartedAt,
+      ageBars: setupAgeBars,
+    });
 
     let matchedLevels = setup.matchedLevels ?? [];
     let matchedBaselines = setup.matchedBaselines ?? [];
@@ -1099,6 +1113,8 @@ export function detectAtsSetup(assetData: {
       didiPrice,
       tp1M7Price,
       tp2M20Price,
+      setupStartedAt,
+      setupAgeBars,
       riskToDidiPct,
       phase3HookedInward,
       phase2Diverging,
@@ -1196,6 +1212,11 @@ export function detectAtsSetup(assetData: {
     didiPrice: chosen.didiPrice,
     tp1M7Price: chosen.tp1M7Price,
     tp2M20Price: chosen.tp2M20Price,
+    setupStartedAt: chosen.setupStartedAt,
+    setupAgeBars: chosen.setupAgeBars,
+    activeTfSetups: [...activeTfSetups].sort(
+      (a, b) => TIMEFRAME_RANK[a.tf] - TIMEFRAME_RANK[b.tf]
+    ),
     clusterLines: chosen.matchedBaselines,
     gatekeeperChecks: {
       didNotKnockout: true,
@@ -1442,6 +1463,9 @@ export function evaluateATSScreener(params: {
     didiPrice: detection.didiPrice,
     tp1M7Price: detection.tp1M7Price ?? null,
     tp2M20Price: detection.tp2M20Price ?? null,
+    setupStartedAt: detection.setupStartedAt ?? null,
+    setupAgeBars: detection.setupAgeBars ?? 0,
+    activeTfSetups: detection.activeTfSetups ?? [],
     gatekeeperChecks: detection.gatekeeperChecks,
     isAtWall,
     isAtSupportWall,

@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  Pin,
   RefreshCw,
   Ruler,
   Search,
@@ -31,7 +32,7 @@ import {
 } from '@/components/ui/table';
 import { computeBlendedRiskReward, isAnyStepState } from '@/lib/atsScreener';
 import { cn, formatPrice } from '@/lib/utils';
-import { useATSStore } from '@/store/useATSStore';
+import { monitoredKey, useATSStore } from '@/store/useATSStore';
 import {
   ALL_TIMEFRAMES,
   type AssetCategory,
@@ -131,7 +132,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
     toggleUIPreference,
     screenerResults,
     snapshotCache,
+    monitoredSetups,
+    toggleMonitoredSetup,
   } = useATSStore();
+
+  const monitoredEntry =
+    monitoredSetups[monitoredKey(selectedAsset.category, selectedAsset.symbol)] ??
+    null;
 
   const snapshotEntry = useMemo(() => {
     const rows = snapshotCache[selectedAsset.category]?.results ?? [];
@@ -316,6 +323,34 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
               Snipe Asset (⌘K)
             </Button>
 
+            {payload && (
+              <Button
+                variant={monitoredEntry ? 'default' : 'outline'}
+                size="sm"
+                title={
+                  monitoredEntry
+                    ? `Pinned since ${new Date(
+                        monitoredEntry.pinnedAt
+                      ).toLocaleDateString()} @ ${formatPrice(
+                        monitoredEntry.entryPrice,
+                        payload.category
+                      )} — click to unpin`
+                    : 'Pin this setup to your Monitored watchlist to track it across days/weeks'
+                }
+                onClick={() => toggleMonitoredSetup(payload.screener)}
+              >
+                <Pin
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    monitoredEntry
+                      ? 'fill-current'
+                      : 'text-amber-600 dark:text-amber-400'
+                  )}
+                />
+                {monitoredEntry ? 'Monitoring' : 'Monitor'}
+              </Button>
+            )}
+
             <Button
               variant="outline"
               size="sm"
@@ -432,6 +467,52 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                       {isShortSetup ? 'RESISTANCE' : 'SUPPORT'}
                     </span>
                   )}
+
+                {isActiveSetup && payload.screener.setupStartedAt && (
+                  <span
+                    title={`Original Step 1 bar: ${payload.screener.setupStartedAt}`}
+                    className="inline-flex items-center rounded border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                  >
+                    Started {payload.screener.setupStartedAt}
+                    {typeof payload.screener.setupAgeBars === 'number' &&
+                    payload.screener.setupAgeBars > 0
+                      ? ` · ${payload.screener.setupAgeBars} ${
+                          payload.screener.bbExitTimeframe ?? ''
+                        } ago`
+                      : ' · Today'}
+                  </span>
+                )}
+
+                {payload.screener.activeTfSetups &&
+                  payload.screener.activeTfSetups.length > 1 && (
+                    <span
+                      title="All active S1-S4 timeframes currently live on this asset"
+                      className="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-900 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-300"
+                    >
+                      MTF:{' '}
+                      {payload.screener.activeTfSetups
+                        .map((s) => `${s.tf}:S${s.step}`)
+                        .join(' · ')}
+                    </span>
+                  )}
+
+                {monitoredEntry && (() => {
+                  const pnlPct =
+                    monitoredEntry.entryPrice > 0
+                      ? ((payload.livePrice - monitoredEntry.entryPrice) /
+                          monitoredEntry.entryPrice) *
+                        100 *
+                        (monitoredEntry.side === 'SELL' ? -1 : 1)
+                      : 0;
+                  return (
+                    <span className="inline-flex items-center gap-1 rounded border border-amber-400 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-300">
+                      📌 Pinned @{' '}
+                      {formatPrice(monitoredEntry.entryPrice, payload.category)}{' '}
+                      ({pnlPct >= 0 ? '+' : ''}
+                      {pnlPct.toFixed(1)}%)
+                    </span>
+                  );
+                })()}
               </div>
 
               {((isActiveSetup && payload.screener.setupConfidenceScore > 0) ||

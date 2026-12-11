@@ -1,6 +1,7 @@
 import { getStockSector } from '../data/stockSectors.ts';
 import {
   ALL_TIMEFRAMES,
+  type ActiveTimeframeSetupBadge,
   type AssetCategory,
   type AtsState,
   type HTFLevelKind,
@@ -9,9 +10,18 @@ import {
   type SetupConfirmationStatus,
   type SetupDirection,
   type SetupScoreBreakdown,
+  type SetupTransition,
   type Timeframe,
   type TimeframeHorizonSummary,
 } from '../types/ats.ts';
+
+const TRANSITIONS: readonly SetupTransition[] = [
+  'ONGOING',
+  'NEW_S1',
+  'UP_S2',
+  'UP_S3',
+  'UP_S4',
+] as const;
 
 const STATES: readonly AtsState[] = [
   'NO SETUP',
@@ -96,6 +106,14 @@ export interface CompactSnapshotWireRow {
   m7?: number;
   /** trigger-TF M20 price (TP2) */
   m20?: number;
+  /** setupStartedAt (ISO date YYYY-MM-DD of original Step 1 bar) */
+  sa?: string;
+  /** setupAgeBars (bars elapsed since Step 1 on trigger TF) */
+  ag?: number;
+  /** setupTransition index into TRANSITIONS */
+  tr?: number;
+  /** activeTfSetups compact tuples: [tfIdx, step, sideCode (1=BUY,-1=SELL), ageBars] */
+  at?: Array<[number, 1 | 2 | 3 | 4, 1 | -1, number]>;
   /** check1Phase2Diverging */
   p2?: 1;
   /** activeWallLabel (active rows only) */
@@ -220,6 +238,22 @@ export function encodeCompactSnapshot(input: {
     if (isActive) {
       if (r.tp1M7Price && r.tp1M7Price > 0) wire.m7 = round4(r.tp1M7Price);
       if (r.tp2M20Price && r.tp2M20Price > 0) wire.m20 = round4(r.tp2M20Price);
+      if (r.setupStartedAt) wire.sa = r.setupStartedAt;
+      if (typeof r.setupAgeBars === 'number' && r.setupAgeBars > 0) {
+        wire.ag = r.setupAgeBars;
+      }
+      if (r.setupTransition) {
+        const trIdx = TRANSITIONS.indexOf(r.setupTransition);
+        if (trIdx >= 0) wire.tr = trIdx;
+      }
+      if (r.activeTfSetups && r.activeTfSetups.length > 0) {
+        wire.at = r.activeTfSetups.map((item) => [
+          Math.max(0, ALL_TIMEFRAMES.indexOf(item.tf)),
+          item.step,
+          item.side === 'SELL' ? -1 : 1,
+          item.ageBars || 0,
+        ]);
+      }
       if (r.scoreBreakdown) {
         const b = r.scoreBreakdown;
         wire.sb = [
@@ -478,6 +512,19 @@ export function decodeCompactSnapshot(
       didiPrice: w.dp,
       tp1M7Price: w.m7 ?? null,
       tp2M20Price: w.m20 ?? null,
+      setupStartedAt: w.sa ?? null,
+      setupAgeBars: w.ag ?? 0,
+      setupTransition:
+        w.tr !== undefined ? (TRANSITIONS[w.tr] ?? null) : null,
+      activeTfSetups: (w.at || []).map(
+        (t): ActiveTimeframeSetupBadge => ({
+          tf: ALL_TIMEFRAMES[t[0]] ?? 'D',
+          step: t[1],
+          side: t[2] === -1 ? 'SELL' : 'BUY',
+          startedAt: null,
+          ageBars: t[3] ?? 0,
+        })
+      ),
       gatekeeperChecks: {
         didNotKnockout: atsState !== 'INVALIDATED',
         check1Phase2Diverging: Boolean(w.p2),
