@@ -229,26 +229,45 @@ class ParabolicSARPaneRenderer implements ISeriesPrimitivePaneRenderer {
             Math.min(mediaSize.height - 11, s.y + yOffset)
           );
 
+          const stepLabel =
+            s.step === 1
+              ? '1-2'
+              : s.step === 2
+              ? '3'
+              : s.step === 3
+              ? 'M7'
+              : '4';
+
           const badgeColor =
             s.step === 1
-              ? '#f97316' // Orange: Step 1 (The Wall)
+              ? '#f97316' // Orange: Step 1-2 (Wall + Didi)
               : ov.isBull
-              ? '#16a34a' // Green: Buy Steps 2, 3, 4
-              : '#dc2626'; // Red: Sell Steps 2, 3, 4
+              ? '#16a34a' // Green: Buy Steps 3, M7, 4
+              : '#dc2626'; // Red: Sell Steps 3, M7, 4
+
+          const isWide = stepLabel.length > 1;
+          const halfW = isWide ? 11 : 8;
+          const halfH = 8;
 
           context.beginPath();
-          context.arc(cx, cy, 8, 0, Math.PI * 2);
+          if (isWide) {
+            context.roundRect(cx - halfW, cy - halfH, halfW * 2, halfH * 2, halfH);
+          } else {
+            context.arc(cx, cy, halfH, 0, Math.PI * 2);
+          }
           context.fillStyle = badgeColor;
           context.fill();
           context.lineWidth = 1.5;
           context.strokeStyle = '#ffffff';
           context.stroke();
 
-          context.font = 'bold 10px ui-monospace, SFMono-Regular, monospace';
+          context.font = isWide
+            ? 'bold 8.5px ui-monospace, SFMono-Regular, monospace'
+            : 'bold 10px ui-monospace, SFMono-Regular, monospace';
           context.fillStyle = '#ffffff';
           context.textAlign = 'center';
           context.textBaseline = 'middle';
-          context.fillText(String(s.step), cx, cy + 0.5);
+          context.fillText(stepLabel, cx, cy + 0.5);
           context.textAlign = 'start';
           context.textBaseline = 'alphabetic';
         }
