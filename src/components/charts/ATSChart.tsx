@@ -850,20 +850,6 @@ export const ATSChart: React.FC<ATSChartProps> = ({
               </Badge>
             );
           })()}
-
-          {wallHighlightType && (
-            <Badge
-              variant={
-                wallHighlightType === 'RESISTANCE' ? 'resistance' : 'support'
-              }
-              title={`Higher-timeframe ${
-                wallHighlightType === 'RESISTANCE' ? 'Resistance' : 'Support'
-              } wall backing an active Step 1-2 setup`}
-              className="text-[10px] py-0 px-1.5 font-mono font-bold"
-            >
-              S1-2 · {wallHighlightType === 'RESISTANCE' ? 'RES' : 'SUP'}
-            </Badge>
-          )}
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] font-mono">
