@@ -16,14 +16,14 @@ All calculations live in `src/lib/atsIndicators.ts` (using identical history dep
 ### How the AT.S 1-2-3-4 Setup System Works (ProRealTime Method + `setup1234.pine`)
 Exact 1:1 port of `setup1234.pine` (**Strict Mode**, `src/lib/atsIndicators.ts` → `src/lib/atsScreener.ts`), using the **expert's ProRealTime 4-step numbering**:
 1. **Step 1 & Step 2 (`S1–2` — Wall + Didi / `setup1234.pine` Candidate):**
-   - **Step 1 (Wall):** Price touches/approaches at least one unbroken **strictly higher-timeframe** level (`SMA7`, `SMA20`, `Oggy Pol6–8`, `Jack Pol19–21`, `SAR AT.S`, `BBLow`/`BBHigh`) within `1.0%` approach / `1.0%` (`W/M`) or `1.4%` (`3M/6M/12M`) wick overshoot while closing on the valid side.
-   - **Step 2 (Didi):** Trigger-TF Typical-price Bollinger Bands strongly diverge (`>= 5% × ATR(14)` on both bands for 2 consecutive bars) AND price breaks `>= 0.5%` outside the outer band (`low <= bb_lower * 0.995` for BUY; `high >= bb_upper * 1.005` + falling lower BB for SELL), locking the breakout extreme as **Didi (Stop-Loss)**.
+   - **Step 1 (Wall):** Price touches/approaches at least one unbroken **strictly higher-timeframe** level (`SMA7`, `SMA20`, `Oggy Pol6–8`, `Jack Pol19–21`, `SAR AT.S`, `BBLow`/`BBHigh`) within `2.0%` approach / `1.0%` (`W/M`) or `1.4%` (`3M/6M/12M`) wick overshoot while closing on the valid side.
+   - **Step 2 (Didi):** Trigger-TF Typical-price Bollinger Bands strongly diverge (`>= 5% × ATR(14)` on both bands for 2 consecutive bars) AND price breaks `>= 0.2%` outside the outer band (`low <= bb_lower * 0.998` for BUY; `high >= bb_upper * 1.002` + falling lower BB for SELL), locking the breakout extreme as **Didi (Stop-Loss)**.
 2. **Step 3 (`S3` — Reversal Confirmed / `setup1234.pine` Confirmed):**
-   - On a strictly later bar within `candidate_max_age` (`D: 3, W: 1, M: 1, 3M/6M: 20`) while Didi holds, the **opposite Bollinger Band reverses direction inward** (`bb_upper < bb_upper[1]` for BUY; `bb_lower > bb_lower[1]` for SELL).
+   - On a strictly later bar within the monitoring window (`D: 10, W: 4, M: 3, 3M/6M: 20`) while Didi holds, the **opposite Bollinger Band reverses direction inward** (`bb_upper < bb_upper[1]` for BUY; `bb_lower > bb_lower[1]` for SELL).
    - **Intermediate TP1 (`S3·M7`):** Price reaches trigger-TF **`M7`** (1st black target dot / Bille 1) after Step 3 confirmation.
 3. **Step 4 (`S4` — `M20` Target Hit):**
    - Price reaches trigger-TF **`M20`** (2nd black target dot / Bille 2).
-4. **Invalidation & Display Windows:** Invalidated if any close breaks `Didi` by `> 0.5%` within 10 bars or closes across `M20`; active age windows match `setup1234.pine` (`D: 3/8`, `W: 1/1`, `M: 1/2`, `3M/6M: 20/20`). Daily scans diff against the previous snapshot (`NEW`, `→S3`, `→M7`, `→S4`), show all active timeframes (`MTF: D:S3·M7 · W:S1-2`), and support a persisted **📌 Monitored** watchlist.
+4. **Multi-Day / Week / Month Lifecycle & Invalidation:** Setups remain monitored across their full lifecycle (`D` up to 25 bars, `W` up to 12 weeks, `M` up to 8 months, `3M/6M` up to 20 periods) until invalidated (any close breaks `Didi` by `> 0.5%`) or completed (close crosses `M20`, keeping fresh `S4` hits visible for 1–2 bars). Daily scans diff against the previous snapshot (`NEW`, `→S3`, `→M7`, `→S4`), show all active timeframes (`MTF: D:S3·M7 · W:S1-2`), and support a persisted **📌 Monitored** watchlist.
 
 ### 0–100 Conviction Score (v2)
 - **Timeframe Power (25 pts):** Trigger TF (`D`–`6M`) + Highest HTF S/R (`W`–`12M`).

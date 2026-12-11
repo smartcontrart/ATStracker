@@ -964,31 +964,32 @@ function populateSetup1234Signals(
 ): void {
   const triggerTfs: Timeframe[] = ['D', 'W', 'M', '3M', '6M'];
 
-  // Exact display age windows from setup1234.pine lines 15 & 364-367
+  // Multi-day/week/month monitoring lifecycle: setups stay active until either
+  // invalidated (close breaks Didi SL) or completed (close crosses M20).
   const CANDIDATE_MAX_AGE: Record<Timeframe, number> = {
-    D: 3,
-    W: 1,
-    M: 1,
+    D: 10,
+    W: 4,
+    M: 3,
     '3M': 20,
     '6M': 20,
     '12M': 20,
   };
   const CONFIRMED_MAX_AGE: Record<Timeframe, number> = {
-    D: 8,
-    W: 1,
-    M: 2,
+    D: 25,
+    W: 12,
+    M: 8,
     '3M': 20,
     '6M': 20,
     '12M': 20,
   };
-  // HTF approach tolerance (1.0%) & wick overshoot tolerance (1.0% W/M, 1.4% 3M/6M/12M)
+  // HTF approach tolerance (2.0%) & wick overshoot tolerance (1.0% W/M, 1.4% 3M/6M/12M)
   const TOL_APP_BY_HTF: Record<Timeframe, number> = {
-    D: 0.01,
-    W: 0.01,
-    M: 0.01,
-    '3M': 0.01,
-    '6M': 0.01,
-    '12M': 0.01,
+    D: 0.02,
+    W: 0.02,
+    M: 0.02,
+    '3M': 0.02,
+    '6M': 0.02,
+    '12M': 0.02,
   };
   const TOL_BRK_BY_HTF: Record<Timeframe, number> = {
     D: 0.01,
@@ -998,7 +999,6 @@ function populateSetup1234Signals(
     '6M': 0.014,
     '12M': 0.014,
   };
-  const INVALID_WINDOW = 10;
   const INVALID_TOL = 0.005;
 
   for (const tf of triggerTfs) {
@@ -1060,13 +1060,13 @@ function populateSetup1234Signals(
       const prevBbAtBar = bbArr[bbIdx - 1];
       if (bbAtBar.upper <= bbAtBar.lower) continue;
 
-      // Exact setup1234.pine lines 363, 374-388: 2-bar ATR BB divergence + 0.5% band breakout
+      // 2-bar ATR BB divergence (setup1234.pine) + 0.2% band breakout
       const isDiverging = hasStrongBBDivergence(bbArr, atrArr, bbOffset, barIdx);
       if (!isDiverging) continue;
 
-      const bullBreakout = testBar.low <= bbAtBar.lower * (1 - 0.005);
+      const bullBreakout = testBar.low <= bbAtBar.lower * (1 - 0.002);
       const bearBreakout =
-        testBar.high >= bbAtBar.upper * (1 + 0.005) &&
+        testBar.high >= bbAtBar.upper * (1 + 0.002) &&
         bbAtBar.lower < prevBbAtBar.lower;
 
       if (!bullBreakout && !bearBreakout) continue;
@@ -1079,13 +1079,12 @@ function populateSetup1234Signals(
         const isBull = sideKey === 'BULL';
         const priceLevel = isBull ? testBar.low : testBar.high;
 
-        // 1. Invalidation checks (exact setup1234.pine lines 413-427 / 458-471)
+        // 1. Invalidation checks across the ENTIRE active lifetime (Didi SL intact)
         let isValid = true;
         const invalidFloor = priceLevel * (1 - INVALID_TOL);
         const invalidCeil = priceLevel * (1 + INVALID_TOL);
-        const maxInvalidEnd = Math.min(bars.length - 1, barIdx + INVALID_WINDOW);
 
-        for (let k = barIdx; k <= maxInvalidEnd; k++) {
+        for (let k = barIdx; k < bars.length; k++) {
           if (isBull ? bars[k].close < invalidFloor : bars[k].close > invalidCeil) {
             isValid = false;
             break;
@@ -1093,9 +1092,10 @@ function populateSetup1234Signals(
         }
         if (!isValid) continue;
 
-        // Closing across SMA20 on a subsequent bar finalizes/invalidates the setup (lines 423-427 / 467-471)
+        // Expire setups that already closed across SMA20 more than 1 bar ago
+        // (keeps fresh S4 TP2 M20 hits visible for 1-2 bars)
         if (age > 0) {
-          for (let k = barIdx + 1; k < bars.length; k++) {
+          for (let k = barIdx + 1; k < bars.length - 2; k++) {
             const s20Idx = k - sma20Offset;
             const s20AtK =
               s20Idx >= 0 && s20Idx < tfData.sma20.length
