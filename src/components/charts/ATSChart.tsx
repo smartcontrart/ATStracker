@@ -422,6 +422,17 @@ export const ATSChart: React.FC<ATSChartProps> = ({
       (line.polarity === 'GREEN' && line.price > livePrice) ||
       (line.polarity === 'RED' && line.price < livePrice);
 
+    const isWithin1Pct = (line: ATSBaseline) =>
+      livePrice > 0 && Math.abs(line.price - livePrice) / livePrice <= 0.01;
+
+    const shouldDisplayBaseline = (line: ATSBaseline) => {
+      // Never hide Jack/Oggy lines within 1% of live price (even if pierced) or matched by the active setup
+      if (isWithin1Pct(line) || matchedLabelSet.has(line.label)) {
+        return true;
+      }
+      return line.shouldPlotOnChart && !isBrokenByLivePrice(line);
+    };
+
     if (preferences.showJack) {
       const jackEntries = [
         data.Jack.Jack_Minus1,
@@ -429,15 +440,11 @@ export const ATSChart: React.FC<ATSChartProps> = ({
         data.Jack.Jack_Plus1,
       ];
       for (const line of jackEntries) {
-        if (
-          !line ||
-          (!line.shouldPlotOnChart && !matchedLabelSet.has(line.label)) ||
-          isBrokenByLivePrice(line)
-        ) {
+        if (!line || !shouldDisplayBaseline(line)) {
           continue;
         }
         activeBaselines.push(line);
-        const jackColor = line.polarity === 'GREEN' ? '#16a34a' : '#dc2626';
+        const jackColor = line.price <= livePrice ? '#16a34a' : '#dc2626';
 
         const created = barSeries.createPriceLine({
           price: line.price,
@@ -459,11 +466,7 @@ export const ATSChart: React.FC<ATSChartProps> = ({
         data.Oggy.Oggy_Plus1,
       ];
       for (const line of oggyEntries) {
-        if (
-          !line ||
-          (!line.shouldPlotOnChart && !matchedLabelSet.has(line.label)) ||
-          isBrokenByLivePrice(line)
-        ) {
+        if (!line || !shouldDisplayBaseline(line)) {
           continue;
         }
         activeBaselines.push(line);
