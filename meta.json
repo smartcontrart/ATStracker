@@ -1,0 +1,29 @@
+{
+  "updatedAt": "2026-12-19T05:54:50.120Z",
+  "categories": {
+    "stocks": {
+      "scannedAt": "2026-12-19T05:58:35.220Z",
+      "totalScanned": 2623,
+      "activeSetupCount": 1556,
+      "failedCount": 542,
+      "universeCounts": {
+        "sp500": 513,
+        "stoxx600": 599,
+        "russell2000": 1977,
+        "thematic_all": 225
+      }
+    },
+    "crypto": {
+      "scannedAt": "2026-12-19T05:58:41.021Z",
+      "totalScanned": 100,
+      "activeSetupCount": 11,
+      "failedCount": 0
+    },
+    "forex": {
+      "scannedAt": "2026-12-19T05:58:45.999Z",
+      "totalScanned": 50,
+      "activeSetupCount": 41,
+      "failedCount": 0
+    }
+  }
+}
