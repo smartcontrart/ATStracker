@@ -33,3 +33,6 @@ next-env.d.ts
 # daily scan temp outputs
 /scan-output/
 /.prev-scan-data/
+
+# local telegram bot fallback store
+.telegram-bot-store.json

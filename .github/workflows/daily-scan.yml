@@ -76,3 +76,14 @@ jobs:
           git commit -m "chore(scan-data): daily ATS snapshot $(date -u +'%Y-%m-%d %H:%M UTC')"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           git push --force origin scan-data
+
+      - name: Notify SmartBerg Telegram Bot (Top 50 Stocks Report)
+        if: ${{ secrets.TELEGRAM_WEBHOOK_BASE_URL != '' }}
+        env:
+          BASE_URL: ${{ secrets.TELEGRAM_WEBHOOK_BASE_URL }}
+          CRON_SECRET: ${{ secrets.TELEGRAM_CRON_SECRET }}
+        run: |
+          BASE="${BASE_URL%/}"
+          curl -fsS -X POST "$BASE/api/telegram/cron/report" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" || true
