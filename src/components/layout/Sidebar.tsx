@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   type ActiveDashboardView,
+  type DirectionFilter,
   type StepNumber,
   type StockIndexFilter,
   useATSStore,
@@ -84,10 +85,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     toggleTimeframeFilter,
     clearTimeframeFilters,
     setTimeframeFilterScope,
+    setDirectionFilter,
     clearSectorFilters,
     toggleIndexFilter,
     clearIndexFilters,
   } = useATSStore();
+
+  const directionFilter: DirectionFilter = uiPreferences.directionFilter ?? 'ALL';
 
   const activeStepFilters: StepNumber[] = useMemo(
     () => uiPreferences.stepFilters ?? [],
@@ -171,13 +175,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [activeTimeframeFilters, timeframeScope]);
 
+  const matchesDirection = useMemo(() => {
+    return (r: (typeof screenerResults.stocks)[number]) => {
+      if (directionFilter === 'ALL') return true;
+      if (directionFilter === 'LONG') {
+        return r.setupSide === 'BUY' || r.direction === 'LONG';
+      }
+      return r.setupSide === 'SELL' || r.direction === 'SHORT';
+    };
+  }, [directionFilter]);
+
+  const categoryDirectionCounts = useMemo(() => {
+    let bull = 0;
+    let bear = 0;
+    for (const r of screenerResults[activeCategory]) {
+      if (!matchesIndexAndSector(r) || !matchesTimeframe(r)) continue;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      if (r.setupSide === 'BUY' || r.direction === 'LONG') bull++;
+      else if (r.setupSide === 'SELL' || r.direction === 'SHORT') bear++;
+    }
+    return { bull, bear };
+  }, [
+    activeCategory,
+    activeStepFilters,
+    matchesIndexAndSector,
+    matchesTimeframe,
+    screenerResults,
+  ]);
+
   const categoryStepCounts = useMemo(() => {
     let s1 = 0;
     let s2 = 0;
     let s3 = 0;
     let s4 = 0;
     for (const r of screenerResults[activeCategory]) {
-      if (!matchesIndexAndSector(r) || !matchesTimeframe(r)) continue;
+      if (
+        !matchesIndexAndSector(r) ||
+        !matchesTimeframe(r) ||
+        !matchesDirection(r)
+      ) {
+        continue;
+      }
       const step = getSetupStepNumber(r.atsState);
       if (step === 1) s1++;
       else if (step === 2) s2++;
@@ -185,7 +227,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       else if (step === 4) s4++;
     }
     return { s1, s2, s3, s4 };
-  }, [activeCategory, matchesIndexAndSector, matchesTimeframe, screenerResults]);
+  }, [
+    activeCategory,
+    matchesDirection,
+    matchesIndexAndSector,
+    matchesTimeframe,
+    screenerResults,
+  ]);
 
   const categoryTfCounts = useMemo(() => {
     const counts: Record<Timeframe, number> = {
@@ -197,7 +245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       '12M': 0,
     };
     for (const r of screenerResults[activeCategory]) {
-      if (!matchesIndexAndSector(r)) continue;
+      if (!matchesIndexAndSector(r) || !matchesDirection(r)) continue;
       const step = getSetupStepNumber(r.atsState);
       if (step === null) continue;
       if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
@@ -216,6 +264,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [
     activeCategory,
     activeStepFilters,
+    matchesDirection,
     matchesIndexAndSector,
     screenerResults,
     timeframeScope,
@@ -234,7 +283,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
         continue;
       }
-      if (!matchesTimeframe(r)) continue;
+      if (!matchesTimeframe(r) || !matchesDirection(r)) continue;
       if (activeSectorFilters.length > 0) {
         const sec = getStockSector(r.symbol, r.sector);
         if (!sec || !activeSectorFilters.includes(sec)) continue;
@@ -264,6 +313,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     activeSectorFilters,
     activeStepFilters,
     indexMembershipSets,
+    matchesDirection,
     matchesTimeframe,
     screenerResults.stocks,
   ]);
@@ -299,6 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       const filtered = scanned.filter((r) => {
         if (!matchesIndexAndSector(r)) return false;
         if (!matchesTimeframe(r)) return false;
+        if (!matchesDirection(r)) return false;
         if (activeStepFilters.length > 0) {
           const step = getSetupStepNumber(r.atsState);
           if (step === null || !activeStepFilters.includes(step)) return false;
@@ -336,6 +387,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [
     activeCategory,
     activeStepFilters,
+    matchesDirection,
     matchesIndexAndSector,
     matchesTimeframe,
     screenerResults,
@@ -457,6 +509,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="text-[10px] font-mono uppercase text-slate-400 dark:text-zinc-500">
             Signal
           </span>
+        </div>
+
+        {/* Compact Direction Filter Bar (ALL / BULL / BEAR) */}
+        <div className="mb-2 grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-[#0d111a]">
+          <button
+            type="button"
+            onClick={() => setDirectionFilter('ALL')}
+            className={cn(
+              'rounded px-1 py-1 text-[10px] font-mono font-bold transition-colors',
+              directionFilter === 'ALL'
+                ? 'bg-slate-900 text-white shadow-sm dark:bg-zinc-100 dark:text-black'
+                : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+            )}
+          >
+            ALL
+          </button>
+          <button
+            type="button"
+            title={`Bullish / Buy setups (${categoryDirectionCounts.bull})`}
+            onClick={() =>
+              setDirectionFilter(directionFilter === 'LONG' ? 'ALL' : 'LONG')
+            }
+            className={cn(
+              'rounded px-1 py-1 text-[10px] font-mono font-bold transition-colors',
+              directionFilter === 'LONG'
+                ? 'bg-emerald-600 text-white shadow-sm dark:bg-emerald-400 dark:text-black dark:shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+                : 'bg-white/80 text-emerald-700 hover:bg-emerald-50 dark:bg-zinc-900/90 dark:text-emerald-400 dark:hover:bg-zinc-800'
+            )}
+          >
+            🐂 BULL{' '}
+            <span className="text-[9px] opacity-80">
+              {categoryDirectionCounts.bull}
+            </span>
+          </button>
+          <button
+            type="button"
+            title={`Bearish / Sell setups (${categoryDirectionCounts.bear})`}
+            onClick={() =>
+              setDirectionFilter(directionFilter === 'SHORT' ? 'ALL' : 'SHORT')
+            }
+            className={cn(
+              'rounded px-1 py-1 text-[10px] font-mono font-bold transition-colors',
+              directionFilter === 'SHORT'
+                ? 'bg-rose-600 text-white shadow-sm dark:bg-rose-400 dark:text-black dark:shadow-[0_0_10px_rgba(251,113,133,0.3)]'
+                : 'bg-white/80 text-rose-700 hover:bg-rose-50 dark:bg-zinc-900/90 dark:text-rose-400 dark:hover:bg-zinc-800'
+            )}
+          >
+            🐻 BEAR{' '}
+            <span className="text-[9px] opacity-80">
+              {categoryDirectionCounts.bear}
+            </span>
+          </button>
         </div>
 
         {/* Compact Step 1 / 2 / 3 / 4 Multi-Select Filter Bar */}
