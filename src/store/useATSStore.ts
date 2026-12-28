@@ -624,21 +624,58 @@ export const useATSStore = create<ATSStoreState>()(
           const next = exists
             ? current.filter((i) => i !== index)
             : [...current, index];
+          const snap = state.snapshotCache.stocks;
+          const shouldExpandPreset =
+            snap &&
+            state.universePreset.stocks !== 'all_combined' &&
+            state.universePreset.stocks !== 'custom';
           return {
             uiPreferences: {
               ...state.uiPreferences,
               indexFilters: next,
             },
+            ...(shouldExpandPreset
+              ? {
+                  universePreset: {
+                    ...state.universePreset,
+                    stocks: 'all_combined',
+                  },
+                  screenerResults: {
+                    ...state.screenerResults,
+                    stocks: sortScreenerRows(snap.results),
+                  },
+                }
+              : {}),
           };
         }),
 
       clearIndexFilters: () =>
-        set((state) => ({
-          uiPreferences: {
-            ...state.uiPreferences,
-            indexFilters: [],
-          },
-        })),
+        set((state) => {
+          const snap = state.snapshotCache.stocks;
+          const shouldExpandPreset =
+            snap &&
+            (state.universePreset.stocks === 'sp500' ||
+              state.universePreset.stocks === 'stoxx600' ||
+              state.universePreset.stocks === 'russell2000');
+          return {
+            uiPreferences: {
+              ...state.uiPreferences,
+              indexFilters: [],
+            },
+            ...(shouldExpandPreset
+              ? {
+                  universePreset: {
+                    ...state.universePreset,
+                    stocks: 'all_combined',
+                  },
+                  screenerResults: {
+                    ...state.screenerResults,
+                    stocks: sortScreenerRows(snap.results),
+                  },
+                }
+              : {}),
+          };
+        }),
 
       toggleSectorFilter: (sector) =>
         set((state) => {

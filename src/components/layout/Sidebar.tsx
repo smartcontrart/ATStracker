@@ -277,7 +277,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       russell2000: 0,
     };
     if (activeCategory !== 'stocks') return counts;
-    for (const r of screenerResults.stocks) {
+    const stockPool =
+      snapshotCache.stocks &&
+      snapshotCache.stocks.results.length > screenerResults.stocks.length
+        ? snapshotCache.stocks.results
+        : screenerResults.stocks;
+    for (const r of stockPool) {
       const step = getSetupStepNumber(r.atsState);
       if (step === null) continue;
       if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
@@ -316,6 +321,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     matchesDirection,
     matchesTimeframe,
     screenerResults.stocks,
+    snapshotCache.stocks,
   ]);
 
   const countActiveSetups = (list: typeof screenerResults.stocks) =>
