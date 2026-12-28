@@ -1133,38 +1133,21 @@ function populateSetup1234Signals(
     const tp1Sma7 = tfData.latestSMA7.value;
     const tp2Sma20 = tfData.latestSMA20.value;
 
-    // Step 2 (Phase 3): First bar at or after bestSignalBarIdx where the opposite BB
-    // changes BOTH direction AND color:
-    // - Bull setup: upper BB flips from green (up) -> red (down)
-    // - Short setup: lower BB flips from red (down) -> green (up)
-    // (cannot fire on a fresh live breakout bar still closing outside the outer band)
-    let step2BarIdx = -1;
-    let step2BandPrice: number | null = null;
-    for (let k = bestSignalBarIdx; k < bars.length; k++) {
+    const isOppositeBbFlipAt = (k: number): boolean => {
       const bbKIdx = k - bbOffset;
-      if (bbKIdx < 1 || bbKIdx >= bbArr.length) continue;
+      if (bbKIdx < 1 || bbKIdx >= bbArr.length) return false;
       const bbK = bbArr[bbKIdx];
       const bbKPrev = bbArr[bbKIdx - 1];
-      const oppositeHooked = isBullSetup
+      return isBullSetup
         ? bbKPrev.upperGreen && !bbK.upperGreen && bbK.upper < bbKPrev.upper
         : !bbKPrev.lowerGreen && bbK.lowerGreen && bbK.lower > bbKPrev.lower;
-      const freshOutside =
-        k === bestSignalBarIdx &&
-        (isBullSetup ? bars[k].close < bbK.lower : bars[k].close > bbK.upper);
-      if (oppositeHooked && !freshOutside) {
-        step2BarIdx = k;
-        // Place Step 2 right next to the opposite Bollinger Band that turned inward
-        step2BandPrice = isBullSetup ? bbK.upper : bbK.lower;
-        break;
-      }
-    }
+    };
 
-    // Anchor Didi / Step 1 to the true extreme candle (lowest low for Buy, highest high for Sell)
-    // across the Phase 2 exit window up through confirmation (so a lower next-day candle becomes Didi).
-    const didiSearchEnd =
-      step2BarIdx >= 0 ? step2BarIdx : bars.length - 1;
+    // 1. Anchor Didi / Step 1 FIRST to the true extreme candle (lowest low for Buy, highest high for Sell)
+    //    during the Phase 2 exit window BEFORE any opposite-BB reversal occurs.
     let didiBarIdx = bestSignalBarIdx;
-    for (let k = bestSignalBarIdx + 1; k <= didiSearchEnd; k++) {
+    for (let k = bestSignalBarIdx + 1; k < bars.length; k++) {
+      if (isOppositeBbFlipAt(k)) break;
       if (isBullSetup) {
         if (bars[k].low < bars[didiBarIdx].low) {
           didiBarIdx = k;
@@ -1178,6 +1161,22 @@ function populateSetup1234Signals(
 
     const signalBar = bars[didiBarIdx];
     const didiPrice = isBullSetup ? signalBar.low : signalBar.high;
+
+    // 2. Step 2 (Phase 3): Strictly AFTER Step 1 (k >= didiBarIdx + 1), first bar where the opposite BB
+    //    changes BOTH direction AND color:
+    //    - Bull setup: upper BB flips from green (up) -> red (down)
+    //    - Short setup: lower BB flips from red (down) -> green (up)
+    let step2BarIdx = -1;
+    let step2BandPrice: number | null = null;
+    for (let k = didiBarIdx + 1; k < bars.length; k++) {
+      if (isOppositeBbFlipAt(k)) {
+        const bbK = bbArr[k - bbOffset];
+        step2BarIdx = k;
+        // Place Step 2 right next to the opposite Bollinger Band that turned inward
+        step2BandPrice = isBullSetup ? bbK.upper : bbK.lower;
+        break;
+      }
+    }
 
     // Check if any bar AFTER confirmation breached the Didi extreme line (for visual invalidation cue)
     let didiBreached = false;
