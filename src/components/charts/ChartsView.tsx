@@ -202,7 +202,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [focusedTf, setFocusedTf] = useState<Timeframe | null>(null);
+  const [selectedExecTf, setSelectedExecTf] = useState<Timeframe | null>(null);
   const [measureMode, setMeasureMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSelectedExecTf(null);
+  }, [payload?.symbol]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -665,88 +670,166 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                   )}
                 </div>
 
-                {/* 2. Execution Plan (Stop-Loss & Targets — Single Source of Truth) */}
-                <div className="lg:col-span-4 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
-                    <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    Execution Plan
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-zinc-400">
-                        Stop-Loss (Didi)
-                      </span>
-                      <span className="font-bold text-rose-700 dark:text-rose-400 text-right">
-                        {formatPrice(payload.screener.didiPrice, payload.category)}{' '}
-                        <span className="text-[11px] font-semibold">
-                          ({payload.screener.RiskToDidi.toFixed(2)}% risk)
-                        </span>
-                      </span>
-                    </div>
+                {/* 2. Execution Plan (Stop-Loss & Targets — Timeframe-Aware with Multi-Setup Switcher) */}
+                {(() => {
+                  const primaryTriggerTf: Timeframe =
+                    payload.screener.bbExitTimeframe ?? 'D';
+                  const activeSetupTfs = ALL_TIMEFRAMES.filter(
+                    (tf) =>
+                      payload.timeframes[tf]?.setup1234?.status !== 'NONE' ||
+                      tf === primaryTriggerTf
+                  );
+                  const execTf: Timeframe =
+                    selectedExecTf && activeSetupTfs.includes(selectedExecTf)
+                      ? selectedExecTf
+                      : primaryTriggerTf;
 
-                    {(() => {
-                      const triggerTf = payload.screener.bbExitTimeframe ?? 'D';
-                      const m7Price =
-                        payload.screener.effectiveTargetTP1?.price ??
-                        payload.timeframes[triggerTf]?.latestSMA7?.value ??
-                        null;
-                      const m7Label =
-                        payload.screener.effectiveTargetTP1?.label ??
-                        `${triggerTf}-M7`;
-                      const m20Price =
-                        payload.screener.didiM20Price ??
-                        payload.screener.macroTargetTP2?.price ??
-                        payload.timeframes[triggerTf]?.latestSMA20?.value ??
-                        null;
-                      const m20Label = payload.screener.bbExitTimeframe
-                        ? `${payload.screener.bbExitTimeframe}-M20`
-                        : payload.screener.macroTargetTP2?.label ?? 'M20';
+                  const execTfData = payload.timeframes[execTf];
+                  const execSetup = execTfData?.setup1234;
+                  const isPrimary = execTf === primaryTriggerTf;
 
-                      const targetBars = [
-                        {
-                          key: 'm7',
-                          title: 'Didi → M7 (TP1)',
-                          endTag: 'M7',
-                          subLabel: m7Label,
-                          price: m7Price,
-                          accentText:
-                            'text-emerald-700 dark:text-emerald-400',
-                          barGradient:
-                            'from-amber-500 to-emerald-500',
-                          metrics:
-                            m7Price !== null
-                              ? computeDidiToM20Metrics({
-                                  livePrice: payload.livePrice,
-                                  didiPrice: payload.screener.didiPrice,
-                                  didiM20Price: m7Price,
-                                  setupSide: payload.screener.setupSide,
-                                })
-                              : null,
-                        },
-                        {
-                          key: 'm20',
-                          title: 'Didi → M20 (TP2)',
-                          endTag: 'M20',
-                          subLabel: m20Label,
-                          price: m20Price,
-                          accentText: 'text-sky-700 dark:text-cyan-400',
-                          barGradient:
-                            'from-amber-500 via-emerald-500 to-sky-500',
-                          metrics:
-                            m20Price !== null
-                              ? computeDidiToM20Metrics({
-                                  livePrice: payload.livePrice,
-                                  didiPrice: payload.screener.didiPrice,
-                                  didiM20Price: m20Price,
-                                  didiToM20Pct:
-                                    payload.screener.didiToM20Pct,
-                                  setupSide: payload.screener.setupSide,
-                                })
-                              : null,
-                        },
-                      ];
+                  const execSide: 'BUY' | 'SELL' | 'NONE' = isPrimary
+                    ? payload.screener.setupSide
+                    : execSetup && execSetup.status !== 'NONE'
+                    ? execSetup.isBull
+                      ? 'BUY'
+                      : 'SELL'
+                    : payload.screener.setupSide;
 
-                      return (
+                  const execDidiPrice = isPrimary
+                    ? payload.screener.didiPrice
+                    : execSetup?.signalPriceLevel ?? payload.screener.didiPrice;
+
+                  const execRiskPct = isPrimary
+                    ? payload.screener.RiskToDidi
+                    : execDidiPrice > 0 && payload.livePrice > 0
+                    ? execSide === 'SELL'
+                      ? Math.max(
+                          0,
+                          ((execDidiPrice - payload.livePrice) /
+                            payload.livePrice) *
+                            100
+                        )
+                      : Math.max(
+                          0,
+                          ((payload.livePrice - execDidiPrice) /
+                            execDidiPrice) *
+                            100
+                        )
+                    : 0;
+
+                  const m7Price =
+                    execTfData?.latestSMA7?.value ??
+                    (isPrimary
+                      ? payload.screener.effectiveTargetTP1?.price ?? null
+                      : null);
+
+                  const m20Price = isPrimary
+                    ? payload.screener.didiM20Price ??
+                      execSetup?.didiM20Price ??
+                      execTfData?.latestSMA20?.value ??
+                      payload.screener.macroTargetTP2?.price ??
+                      null
+                    : execSetup?.didiM20Price ??
+                      execTfData?.latestSMA20?.value ??
+                      null;
+
+                  const m20OverridePct = isPrimary
+                    ? payload.screener.didiToM20Pct
+                    : execSetup?.didiToM20Pct ?? null;
+
+                  const targetBars = [
+                    {
+                      key: 'm7',
+                      title: `Didi → ${execTf}-M7 (TP1)`,
+                      endTag: `${execTf}-M7`,
+                      price: m7Price,
+                      accentText: 'text-emerald-700 dark:text-emerald-400',
+                      barGradient: 'from-amber-500 to-emerald-500',
+                      metrics:
+                        m7Price !== null
+                          ? computeDidiToM20Metrics({
+                              livePrice: payload.livePrice,
+                              didiPrice: execDidiPrice,
+                              didiM20Price: m7Price,
+                              setupSide: execSide,
+                            })
+                          : null,
+                    },
+                    {
+                      key: 'm20',
+                      title: `Didi → ${execTf}-M20 (TP2)`,
+                      endTag: `${execTf}-M20`,
+                      price: m20Price,
+                      accentText: 'text-sky-700 dark:text-cyan-400',
+                      barGradient: 'from-amber-500 via-emerald-500 to-sky-500',
+                      metrics:
+                        m20Price !== null
+                          ? computeDidiToM20Metrics({
+                              livePrice: payload.livePrice,
+                              didiPrice: execDidiPrice,
+                              didiM20Price: m20Price,
+                              didiToM20Pct: m20OverridePct,
+                              setupSide: execSide,
+                            })
+                          : null,
+                    },
+                  ];
+
+                  return (
+                    <div className="lg:col-span-4 rounded-lg border border-slate-200 bg-white/90 p-3 dark:border-zinc-800 dark:bg-[#10141f] font-mono">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                          <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                          <span>Execution Plan</span>
+                        </div>
+                        {activeSetupTfs.length > 1 ? (
+                          <div className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-950">
+                            {activeSetupTfs.map((tf) => {
+                              const isSelected = tf === execTf;
+                              const st = payload.timeframes[tf]?.setup1234;
+                              return (
+                                <button
+                                  key={tf}
+                                  type="button"
+                                  title={
+                                    st && st.status !== 'NONE'
+                                      ? `${tf} · Step ${st.stepNumber ?? 1} ${st.isBull ? 'BUY' : 'SELL'}`
+                                      : `${tf} Execution Plan`
+                                  }
+                                  onClick={() => setSelectedExecTf(tf)}
+                                  className={cn(
+                                    'rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors',
+                                    isSelected
+                                      ? 'bg-amber-500 text-black shadow-sm'
+                                      : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+                                  )}
+                                >
+                                  {tf}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                            {execTf}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 dark:text-zinc-400">
+                            Stop-Loss ({execTf} Didi)
+                          </span>
+                          <span className="font-bold text-rose-700 dark:text-rose-400 text-right">
+                            {formatPrice(execDidiPrice, payload.category)}{' '}
+                            <span className="text-[11px] font-semibold">
+                              ({execRiskPct.toFixed(2)}% risk)
+                            </span>
+                          </span>
+                        </div>
+
                         <div className="space-y-1.5">
                           {targetBars.map((t) => (
                             <div
@@ -760,7 +843,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <span
                                     className={cn('font-bold', t.accentText)}
-                                    title={t.subLabel}
                                   >
                                     {formatPrice(t.price, payload.category)}
                                   </span>
@@ -811,10 +893,10 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             </div>
                           ))}
                         </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 3. Score Components Breakdown (5 Pillars incl. S/R Closeness) */}
                 {payload.screener.scoreBreakdown && (
