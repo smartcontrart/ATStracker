@@ -685,94 +685,134 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                     </div>
 
                     {(() => {
-                      const didiM20 = computeDidiToM20Metrics({
-                        livePrice: payload.livePrice,
-                        didiPrice: payload.screener.didiPrice,
-                        didiM20Price: payload.screener.didiM20Price,
-                        didiToM20Pct: payload.screener.didiToM20Pct,
-                        setupSide: payload.screener.setupSide,
-                      });
-                      if (!didiM20) return null;
+                      const triggerTf = payload.screener.bbExitTimeframe ?? 'D';
+                      const m7Price =
+                        payload.screener.effectiveTargetTP1?.price ??
+                        payload.timeframes[triggerTf]?.latestSMA7?.value ??
+                        null;
+                      const m7Label =
+                        payload.screener.effectiveTargetTP1?.label ??
+                        `${triggerTf}-M7`;
+                      const m20Price =
+                        payload.screener.didiM20Price ??
+                        payload.screener.macroTargetTP2?.price ??
+                        payload.timeframes[triggerTf]?.latestSMA20?.value ??
+                        null;
+                      const m20Label = payload.screener.bbExitTimeframe
+                        ? `${payload.screener.bbExitTimeframe}-M20`
+                        : payload.screener.macroTargetTP2?.label ?? 'M20';
+
+                      const targetBars = [
+                        {
+                          key: 'm7',
+                          title: 'Didi → M7 (TP1)',
+                          endTag: 'M7',
+                          subLabel: m7Label,
+                          price: m7Price,
+                          accentText:
+                            'text-emerald-700 dark:text-emerald-400',
+                          barGradient:
+                            'from-amber-500 to-emerald-500',
+                          metrics:
+                            m7Price !== null
+                              ? computeDidiToM20Metrics({
+                                  livePrice: payload.livePrice,
+                                  didiPrice: payload.screener.didiPrice,
+                                  didiM20Price: m7Price,
+                                  setupSide: payload.screener.setupSide,
+                                })
+                              : null,
+                        },
+                        {
+                          key: 'm20',
+                          title: 'Didi → M20 (TP2)',
+                          endTag: 'M20',
+                          subLabel: m20Label,
+                          price: m20Price,
+                          accentText: 'text-sky-700 dark:text-cyan-400',
+                          barGradient:
+                            'from-amber-500 via-emerald-500 to-sky-500',
+                          metrics:
+                            m20Price !== null
+                              ? computeDidiToM20Metrics({
+                                  livePrice: payload.livePrice,
+                                  didiPrice: payload.screener.didiPrice,
+                                  didiM20Price: m20Price,
+                                  didiToM20Pct:
+                                    payload.screener.didiToM20Pct,
+                                  setupSide: payload.screener.setupSide,
+                                })
+                              : null,
+                        },
+                      ];
+
                       return (
-                        <div className="rounded-md border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-zinc-800/80 dark:bg-zinc-900/50 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                              Didi → M20
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-sky-700 dark:text-cyan-400">
-                                {didiM20.didiToM20Pct.toFixed(2)}%
-                              </span>
-                              {didiM20.rrToM20 !== null && (
-                                <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                                  {didiM20.rrToM20 >= 9.9
-                                    ? '>9.9R'
-                                    : `${didiM20.rrToM20.toFixed(1)}R`}
+                        <div className="space-y-1.5">
+                          {targetBars.map((t) => (
+                            <div
+                              key={t.key}
+                              className="rounded-md border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-zinc-800/80 dark:bg-zinc-900/50 space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                  {t.title}
                                 </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span
+                                    className={cn('font-bold', t.accentText)}
+                                    title={t.subLabel}
+                                  >
+                                    {formatPrice(t.price, payload.category)}
+                                  </span>
+                                  {t.metrics && (
+                                    <span className="text-[10px] font-semibold text-slate-600 dark:text-zinc-300">
+                                      ({t.metrics.didiToM20Pct.toFixed(2)}%)
+                                    </span>
+                                  )}
+                                  {t.metrics?.rrToM20 !== null &&
+                                    t.metrics?.rrToM20 !== undefined && (
+                                      <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                        {t.metrics.rrToM20 >= 9.9
+                                          ? '>9.9R'
+                                          : `${t.metrics.rrToM20.toFixed(1)}R`}
+                                      </span>
+                                    )}
+                                </div>
+                              </div>
+                              {t.metrics && (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[9px] text-amber-600 dark:text-amber-400 font-bold">
+                                    Didi
+                                  </span>
+                                  <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
+                                    <div
+                                      className={cn(
+                                        'h-full rounded-full bg-gradient-to-r',
+                                        t.barGradient
+                                      )}
+                                      style={{
+                                        width: `${Math.max(
+                                          4,
+                                          t.metrics.progressPct
+                                        )}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <span
+                                    className={cn(
+                                      'text-[9px] font-bold',
+                                      t.accentText
+                                    )}
+                                  >
+                                    {t.endTag}
+                                  </span>
+                                </div>
                               )}
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[9px] text-amber-600 dark:text-amber-400 font-bold">
-                              Didi
-                            </span>
-                            <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
-                              <div
-                                className="h-full rounded-full bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500"
-                                style={{
-                                  width: `${Math.max(4, didiM20.progressPct)}%`,
-                                }}
-                              />
-                            </div>
-                            <span className="text-[9px] text-sky-700 dark:text-cyan-400 font-bold">
-                              M20
-                            </span>
-                          </div>
+                          ))}
                         </div>
                       );
                     })()}
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 dark:text-zinc-400">
-                        TP1 (M7)
-                      </span>
-                      {payload.screener.effectiveTargetTP1 ? (
-                        <span className="font-bold text-emerald-700 dark:text-emerald-400 text-right">
-                          {formatPrice(
-                            payload.screener.effectiveTargetTP1.price,
-                            payload.category
-                          )}{' '}
-                          <span className="text-[11px] font-semibold">
-                            ({isShortSetup ? '-' : '+'}
-                            {payload.screener.effectiveTargetTP1.upsidePct.toFixed(
-                              1
-                            )}
-                            % · {payload.screener.effectiveTargetTP1.label})
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-zinc-500">
-                          —
-                        </span>
-                      )}
-                    </div>
-
-                    {payload.screener.macroTargetTP2 && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-zinc-400">
-                          TP2 (M20)
-                        </span>
-                        <span className="font-bold text-sky-700 dark:text-cyan-400 text-right">
-                          {formatPrice(
-                            payload.screener.macroTargetTP2.price,
-                            payload.category
-                          )}{' '}
-                          <span className="text-[11px] font-semibold">
-                            ({payload.screener.macroTargetTP2.label})
-                          </span>
-                        </span>
-                      </div>
-                    )}
                   </div>
                 </div>
 

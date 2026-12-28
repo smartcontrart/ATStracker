@@ -85,6 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     clearTimeframeFilters,
     setTimeframeFilterScope,
     clearSectorFilters,
+    toggleIndexFilter,
     clearIndexFilters,
   } = useATSStore();
 
@@ -220,13 +221,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
     timeframeScope,
   ]);
 
+  const categoryIndexCounts = useMemo(() => {
+    const counts: Record<StockIndexFilter, number> = {
+      sp500: 0,
+      stoxx600: 0,
+      russell2000: 0,
+    };
+    if (activeCategory !== 'stocks') return counts;
+    for (const r of screenerResults.stocks) {
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+        continue;
+      }
+      if (!matchesTimeframe(r)) continue;
+      if (activeSectorFilters.length > 0) {
+        const sec = getStockSector(r.symbol, r.sector);
+        if (!sec || !activeSectorFilters.includes(sec)) continue;
+      }
+      if (
+        indexMembershipSets.sp500.has(r.symbol) ||
+        indexMembershipSets.sp500.has(r.displaySymbol)
+      ) {
+        counts.sp500++;
+      }
+      if (
+        indexMembershipSets.stoxx600.has(r.symbol) ||
+        indexMembershipSets.stoxx600.has(r.displaySymbol)
+      ) {
+        counts.stoxx600++;
+      }
+      if (
+        indexMembershipSets.russell2000.has(r.symbol) ||
+        indexMembershipSets.russell2000.has(r.displaySymbol)
+      ) {
+        counts.russell2000++;
+      }
+    }
+    return counts;
+  }, [
+    activeCategory,
+    activeSectorFilters,
+    activeStepFilters,
+    indexMembershipSets,
+    matchesTimeframe,
+    screenerResults.stocks,
+  ]);
+
   const countActiveSetups = (list: typeof screenerResults.stocks) =>
     list.filter((r) => isAnyStepState(r.atsState)).length;
 
   const totalActiveSetups =
     countActiveSetups(screenerResults.stocks) +
     countActiveSetups(screenerResults.crypto) +
-    countActiveSetups(screenerResults.forex);
+    countActiveSetups(screenerResults.forex) +
+    countActiveSetups(screenerResults.commodities);
 
   const selectedAssetState = useMemo(() => {
     const found = screenerResults[selectedAsset.category].find(
@@ -540,40 +589,80 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        {/* Active Sector / Index filter notice in sidebar (when Stocks filtered) */}
-        {activeCategory === 'stocks' &&
-          (activeSectorFilters.length > 0 || activeIndexFilters.length > 0) && (
-            <div className="mb-2 space-y-1">
-              {activeSectorFilters.length > 0 && (
-                <div className="flex items-center justify-between gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-1 font-mono text-[9px] text-sky-900 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
-                  <span className="truncate">
-                    Sector: <strong>{activeSectorFilters.join(', ')}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => clearSectorFilters()}
-                    className="shrink-0 underline hover:text-sky-600 dark:hover:text-white"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-              {activeIndexFilters.length > 0 && (
-                <div className="flex items-center justify-between gap-1 rounded border border-slate-300 bg-slate-100 px-2 py-1 font-mono text-[9px] text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-                  <span className="truncate">
-                    Idx: <strong>{activeIndexFilters.join(', ')}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => clearIndexFilters()}
-                    className="shrink-0 underline hover:text-slate-950 dark:hover:text-white"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
+        {/* Stocks Index Multi-Select Filter (SP500 / STOXX600 / Russell 2000) */}
+        {activeCategory === 'stocks' && (
+          <div className="mb-2 rounded-lg border border-slate-200 bg-slate-100/90 p-1.5 dark:border-zinc-800 dark:bg-[#0b0e14]">
+            <div className="mb-1 flex items-center justify-between gap-1">
+              <span className="px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                Index
+              </span>
+              <button
+                type="button"
+                onClick={() => clearIndexFilters()}
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                  activeIndexFilters.length === 0
+                    ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-black'
+                    : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+                )}
+              >
+                ALL
+              </button>
             </div>
-          )}
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'sp500', label: 'S&P 500', title: 'S&P 500' },
+                  { id: 'stoxx600', label: 'STOXX', title: 'STOXX Europe 600' },
+                  { id: 'russell2000', label: 'R2000', title: 'Russell 2000' },
+                ] as Array<{
+                  id: StockIndexFilter;
+                  label: string;
+                  title: string;
+                }>
+              ).map((idxOpt) => {
+                const isOn = activeIndexFilters.includes(idxOpt.id);
+                return (
+                  <button
+                    key={idxOpt.id}
+                    type="button"
+                    title={`${idxOpt.title} (${categoryIndexCounts[idxOpt.id]})`}
+                    onClick={() => toggleIndexFilter(idxOpt.id)}
+                    className={cn(
+                      'rounded px-1 py-1 font-mono text-[9px] font-bold leading-tight transition-colors',
+                      isOn
+                        ? 'bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                        : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                    )}
+                  >
+                    <div>{idxOpt.label}</div>
+                    <div className="text-[8px] opacity-80">
+                      {categoryIndexCounts[idxOpt.id]}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Active Sector filter notice in sidebar (when Stocks filtered by sector) */}
+        {activeCategory === 'stocks' && activeSectorFilters.length > 0 && (
+          <div className="mb-2">
+            <div className="flex items-center justify-between gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-1 font-mono text-[9px] text-sky-900 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300">
+              <span className="truncate">
+                Sector: <strong>{activeSectorFilters.join(', ')}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => clearSectorFilters()}
+                className="shrink-0 underline hover:text-sky-600 dark:hover:text-white"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-1">
           {sidebarItems.length === 0 && screenerResults[activeCategory].length > 0 && (
