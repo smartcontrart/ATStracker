@@ -193,6 +193,8 @@ export interface TimeframeSetup1234 {
   didiM20Price?: number | null;
   /** Percentage distance between Didi extreme and M20 at the time of Didi: |M20 - Didi| / Didi * 100 */
   didiToM20Pct?: number | null;
+  /** Peak Phase 2 Bollinger Band bandwidth expansion % at the Didi bar */
+  didiBbExpansionPct?: number;
   /** True if a subsequent bar wicked/closed beyond the Didi extreme line */
   didiBreached?: boolean;
 }
@@ -263,17 +265,19 @@ export interface MatchedHTFLevel {
 export interface SetupScoreBreakdown {
   /** Pillar 1 (0-25): BB-exit Trigger TF + Highest S/R TF */
   timeframePts: number;
-  /** Pillar 2 (0-25): Number of HTF Supports/Resistances + Multi-HTF breadth */
+  /** Pillar 2 (0-20): Number of HTF Supports/Resistances + Multi-HTF breadth */
   srCountPts: number;
-  /** Pillar 3 (0-20): Directional closeness to matched HTF Supports (below) / Resistances (above) */
+  /** Pillar 3 (0-15): Directional closeness to matched HTF Supports (below) / Resistances (above) */
   srClosenessPts?: number;
   /** Closest matched HTF Support/Resistance distance % from live price */
   nearestSrDistPct?: number;
   /** Pillar 4 (0-15): Earliness / proximity to Didi stop-loss */
   earlinessPts: number;
-  /** Pillar 5 (0-15): Bollinger Band divergence strength on the trigger TF */
+  /** Pillar 5 (0-10): Phase 2 Bollinger Band divergence strength at the Didi bar */
   bbDivergencePts: number;
-  /** Relative bandwidth expansion % on the trigger TF */
+  /** Pillar 6 (0-15): Setup Confirmation State (S2=15, S3=10, S1=5, S4=4) */
+  confirmationPts?: number;
+  /** Relative bandwidth expansion % at the Didi Phase 2 bar */
   bbExpansionPct: number;
   /** Distinct higher timeframes backing this setup (e.g. 2 for M + 12M) */
   distinctHtfCount: number;

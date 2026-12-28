@@ -91,12 +91,13 @@ export function isAnyStepState(state: AtsState | null | undefined): boolean {
 }
 
 /**
- * 0-100 Setup Confidence Score combining 5 pillars:
+ * 0-100 Setup Confidence Score combining 6 pillars:
  * - Pillar 1 (0-25): Timeframe Power (BB-exit Trigger TF + Highest S/R TF)
- * - Pillar 2 (0-25): Number of Higher-TF Supports/Resistances backing the setup (+ Multi-HTF bonus)
- * - Pillar 3 (0-20): S/R Closeness — price closer to Support (above it for BUY) or Resistance (below it for SELL) scores higher
+ * - Pillar 2 (0-20): Number of Higher-TF Supports/Resistances backing the setup (+ Multi-HTF bonus)
+ * - Pillar 3 (0-15): S/R Closeness — price closer to Support (above it for BUY) or Resistance (below it for SELL) scores higher
  * - Pillar 4 (0-15): Earliness / Proximity to Didi (closer to Didi = earlier = higher score)
- * - Pillar 5 (0-15): Bollinger Band Divergence on the trigger TF (stronger divergence = higher score)
+ * - Pillar 5 (0-10): Phase 2 Bollinger Band Divergence at the Didi bar (preserved after S2 turns inward)
+ * - Pillar 6 (0-15): Confirmation State (S2 Confirmed = 15, S3 = 10, S1 Unconfirmed = 5, S4 = 4)
  */
 export function computeSetupConfidenceScore(params: {
   triggerTf: Timeframe;
@@ -106,6 +107,7 @@ export function computeSetupConfidenceScore(params: {
   riskToDidiPct: number;
   phase2Diverging: boolean;
   bbExpansionPct: number;
+  state?: AtsState;
 }): { score: number; breakdown: SetupScoreBreakdown } {
   const {
     triggerTf,
@@ -115,6 +117,7 @@ export function computeSetupConfidenceScore(params: {
     riskToDidiPct,
     phase2Diverging,
     bbExpansionPct,
+    state,
   } = params;
   if (matchedLevels.length === 0) {
     return {
@@ -126,6 +129,7 @@ export function computeSetupConfidenceScore(params: {
         nearestSrDistPct: 0,
         earlinessPts: 0,
         bbDivergencePts: 0,
+        confirmationPts: 0,
         bbExpansionPct: 0,
         distinctHtfCount: 0,
       },
@@ -139,27 +143,24 @@ export function computeSetupConfidenceScore(params: {
     TRIGGER_TF_SCORE[triggerTf] + HTF_SR_TF_SCORE[highestHtf]
   );
 
-  // Pillar 2: Number of Supports/Resistances + Multi-HTF Confluence (max 25)
+  // Pillar 2: Number of Supports/Resistances + Multi-HTF Confluence (max 20)
   const count = matchedLevels.length;
   const distinctHtfCount = new Set(matchedLevels.map((l) => l.timeframe)).size;
   const baseCountPts =
-    count >= 4 ? 22 : count === 3 ? 18 : count === 2 ? 13 : 6;
+    count >= 4 ? 17 : count === 3 ? 14 : count === 2 ? 10 : 5;
   const multiHtfBonus = distinctHtfCount >= 2 ? 3 : 0;
-  const srCountPts = Math.min(25, baseCountPts + multiHtfBonus);
+  const srCountPts = Math.min(20, baseCountPts + multiHtfBonus);
 
-  // Pillar 3: Directional Closeness to Supports (below price for BUY) / Resistances (above price for SELL) (max 20)
-  // Closer to the wall = higher score than price sitting further away above support / below resistance.
+  // Pillar 3: Directional Closeness to Supports (below price for BUY) / Resistances (above price for SELL) (max 15)
   const directionalDists = matchedLevels
     .map((l) => {
       if (livePrice && livePrice > 0 && l.price > 0) {
         if (side === 'BUY') {
-          // Support sits below price; small dynamic halo overshoot counts as right on the support (~0%)
           return l.price <= livePrice
             ? ((livePrice - l.price) / livePrice) * 100
             : Math.min(0.4, ((l.price - livePrice) / livePrice) * 100);
         }
         if (side === 'SELL') {
-          // Resistance sits above price; small dynamic halo overshoot counts as right on the resistance (~0%)
           return l.price >= livePrice
             ? ((l.price - livePrice) / livePrice) * 100
             : Math.min(0.4, ((livePrice - l.price) / livePrice) * 100);
@@ -176,7 +177,7 @@ export function computeSetupConfidenceScore(params: {
   const effectiveSrDistPct = nearestSrDistPct * 0.65 + avgClosestThree * 0.35;
   const srClosenessPts = Math.max(
     1,
-    Math.min(20, Math.round(20 * Math.exp(-effectiveSrDistPct / 2.3)))
+    Math.min(15, Math.round(15 * Math.exp(-effectiveSrDistPct / 2.3)))
   );
 
   // Pillar 4: Earliness / Proximity to Didi (max 15)
@@ -187,23 +188,35 @@ export function computeSetupConfidenceScore(params: {
   else if (riskToDidiPct <= 3.5) earlinessPts = 7;
   else if (riskToDidiPct <= 5.5) earlinessPts = 4;
 
-  // Pillar 5: Bollinger Band Divergence on Trigger TF (max 15)
+  // Pillar 5: Phase 2 Bollinger Band Divergence at Didi bar (max 10)
+  // Uses peak Phase 2 expansion so confirmed S2 setups are never penalized for turning inward
   let bbDivergencePts = 0;
-  if (phase2Diverging) {
-    if (bbExpansionPct >= 25) bbDivergencePts = 15;
-    else if (bbExpansionPct >= 15) bbDivergencePts = 13;
-    else if (bbExpansionPct >= 8) bbDivergencePts = 10;
-    else if (bbExpansionPct >= 3) bbDivergencePts = 8;
-    else bbDivergencePts = 6;
-  } else if (bbExpansionPct >= 10) {
-    bbDivergencePts = 5;
-  } else if (bbExpansionPct > 0) {
-    bbDivergencePts = 3;
-  }
+  if (bbExpansionPct >= 25) bbDivergencePts = 10;
+  else if (bbExpansionPct >= 15) bbDivergencePts = 8;
+  else if (bbExpansionPct >= 8) bbDivergencePts = 6;
+  else if (bbExpansionPct >= 3) bbDivergencePts = 5;
+  else if (bbExpansionPct > 0 || phase2Diverging) bbDivergencePts = 3;
+
+  // Pillar 6: Confirmation State (max 15) — S2 Confirmed always outscores unconfirmed S1
+  const confirmationPts =
+    state === 'STEP 2: REVERSAL CONFIRMED'
+      ? 15
+      : state === 'STEP 3: TP1 (M7) HIT'
+      ? 10
+      : state === 'STEP 1: THE WALL'
+      ? 5
+      : state === 'STEP 4: TP2 (M20) HIT'
+      ? 4
+      : 0;
 
   const score = Math.min(
     100,
-    timeframePts + srCountPts + srClosenessPts + earlinessPts + bbDivergencePts
+    timeframePts +
+      srCountPts +
+      srClosenessPts +
+      earlinessPts +
+      bbDivergencePts +
+      confirmationPts
   );
   return {
     score,
@@ -214,6 +227,7 @@ export function computeSetupConfidenceScore(params: {
       nearestSrDistPct: Math.round(nearestSrDistPct * 100) / 100,
       earlinessPts,
       bbDivergencePts,
+      confirmationPts,
       bbExpansionPct: Math.round(bbExpansionPct * 10) / 10,
       distinctHtfCount,
     },
@@ -221,8 +235,8 @@ export function computeSetupConfidenceScore(params: {
 }
 
 /**
- * Upgrades any cached snapshot ScreenerResult created with the legacy 4-pillar score
- * to the 5-pillar score including Support/Resistance Closeness.
+ * Upgrades any cached snapshot ScreenerResult created with legacy pillar weights
+ * to the 6-pillar score including Confirmation State (S2 > S1).
  */
 export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
   const hydratedSector =
@@ -234,7 +248,7 @@ export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
     !row.bbExitTimeframe ||
     !row.matchedHtfLevels ||
     row.matchedHtfLevels.length === 0 ||
-    row.scoreBreakdown?.srClosenessPts !== undefined
+    row.scoreBreakdown?.confirmationPts !== undefined
   ) {
     if (row.sector !== hydratedSector) {
       return { ...row, sector: hydratedSector };
@@ -250,6 +264,7 @@ export function normalizeScreenerScore(row: ScreenerResult): ScreenerResult {
     riskToDidiPct: row.RiskToDidi,
     phase2Diverging: row.gatekeeperChecks?.check1Phase2Diverging ?? false,
     bbExpansionPct: row.scoreBreakdown?.bbExpansionPct ?? 0,
+    state: row.atsState,
   });
 
   return {
@@ -329,17 +344,18 @@ export function reScoreScreenerRowWithLiveQuote(
     riskToDidiPct: roundedRisk,
     phase2Diverging: Boolean(row.gatekeeperChecks?.check1Phase2Diverging),
     bbExpansionPct: row.scoreBreakdown?.bbExpansionPct ?? 0,
+    state: row.atsState,
   });
 
   // Preserve full-scan structural pillars (Pillar 1, 2, 5) when available so
-  // compact snapshots (which cap matchedHtfLevels at 6) keep exact S/R count points.
+  // compact snapshots keep exact S/R count & Phase 2 BB divergence points.
   const prev = row.scoreBreakdown;
   const timeframePts =
     prev && prev.timeframePts > 0
-      ? prev.timeframePts
+      ? Math.min(25, prev.timeframePts)
       : recomputed.breakdown.timeframePts;
   const srCountPts =
-    prev && prev.srCountPts > 0
+    prev && prev.srCountPts > 0 && prev.confirmationPts !== undefined
       ? prev.srCountPts
       : recomputed.breakdown.srCountPts;
   const distinctHtfCount =
@@ -347,7 +363,7 @@ export function reScoreScreenerRowWithLiveQuote(
       ? prev.distinctHtfCount
       : recomputed.breakdown.distinctHtfCount;
   const bbDivergencePts =
-    prev !== undefined
+    prev && prev.confirmationPts !== undefined
       ? prev.bbDivergencePts
       : recomputed.breakdown.bbDivergencePts;
   const bbExpansionPct =
@@ -358,10 +374,16 @@ export function reScoreScreenerRowWithLiveQuote(
   const srClosenessPts = recomputed.breakdown.srClosenessPts ?? 0;
   const nearestSrDistPct = recomputed.breakdown.nearestSrDistPct ?? 0;
   const earlinessPts = recomputed.breakdown.earlinessPts;
+  const confirmationPts = recomputed.breakdown.confirmationPts ?? 0;
 
   const score = Math.min(
     100,
-    timeframePts + srCountPts + srClosenessPts + earlinessPts + bbDivergencePts
+    timeframePts +
+      srCountPts +
+      srClosenessPts +
+      earlinessPts +
+      bbDivergencePts +
+      confirmationPts
   );
 
   return {
@@ -376,6 +398,7 @@ export function reScoreScreenerRowWithLiveQuote(
       nearestSrDistPct,
       earlinessPts,
       bbDivergencePts,
+      confirmationPts,
       bbExpansionPct,
       distinctHtfCount,
     },
@@ -807,6 +830,8 @@ export function detectAtsSetup(assetData: {
   let bestMatch: {
     triggerTf: Timeframe;
     side: 'BUY' | 'SELL';
+    state: AtsState;
+    stepNumber: 1 | 2 | 3 | 4;
     highestHtf: Timeframe;
     rank: number;
     score: number;
@@ -821,334 +846,109 @@ export function detectAtsSetup(assetData: {
     phase2Diverging: boolean;
   } | null = null;
 
+  // Single source of truth: evaluate each timeframe directly from its chart-verified setup1234
+  // so screener rankings and chart badges ALWAYS match 100% (no phantom setups or step leaks).
   for (const triggerTf of TRIGGER_TIMEFRAMES_DESC) {
     const tfData = timeframes[triggerTf];
-    const bars = tfData.bars;
-    const bbArr = tfData.bollingerBands;
-    if (bars.length < 2 || bbArr.length < 2) continue;
+    const setup = tfData.setup1234;
+    if (
+      !setup ||
+      setup.status === 'NONE' ||
+      !setup.stepNumber ||
+      setup.signalPriceLevel === null
+    ) {
+      continue;
+    }
 
-    const curBar = bars[bars.length - 1];
-    const prevBar = bars[bars.length - 2];
-    const currBB = bbArr[bbArr.length - 1];
-    const prevBB = bbArr[bbArr.length - 2];
-    if (currBB.upper <= currBB.lower) continue;
+    const side: 'BUY' | 'SELL' = setup.isBull ? 'BUY' : 'SELL';
+    const didiPrice = setup.signalPriceLevel;
 
-    const m7 = tfData.latestSMA7?.value ?? currBB.mid;
-    const m20 = tfData.latestSMA20?.value ?? currBB.mid;
+    // Knockout guard: Didi invalidated if livePrice breached Didi by >1%
+    if (side === 'BUY' && livePrice < didiPrice * 0.99) continue;
+    if (side === 'SELL' && livePrice > didiPrice * 1.01) continue;
 
-    // Check if price exited the Bollinger Band on the current bar OR held a prior-bar exit
-    // while STILL before TP1 (M7 / M20) — so Step 2 bounces off HTF S/R are detected before M7 is hit!
-    const curExitedBottom =
-      livePrice < currBB.lower || curBar.low <= currBB.lower * 1.002;
-    const prevExitedBottomHeld =
-      prevBar.low <= prevBB.lower * 1.002 &&
-      curBar.low >= prevBar.low * 0.99 &&
-      livePrice >= prevBar.low * 0.99;
-    const stillBeforeBullTP1 =
-      livePrice <= currBB.lower * 1.015 ||
-      livePrice < Math.min(m7, m20) * 1.002;
+    const { matchedLevels, matchedBaselines } = findHigherTimeframeSR({
+      triggerTf,
+      side,
+      livePrice,
+      refExtremePrice: didiPrice,
+      timeframes,
+    });
+    if (matchedLevels.length === 0) continue;
 
-    const curExitedTop =
-      livePrice > currBB.upper || curBar.high >= currBB.upper * 0.998;
-    const prevExitedTopHeld =
-      prevBar.high >= prevBB.upper * 0.998 &&
-      curBar.high <= prevBar.high * 1.01 &&
-      livePrice <= prevBar.high * 1.01;
-    const stillBeforeBearTP1 =
-      livePrice >= currBB.upper * 0.985 ||
-      livePrice > Math.max(m7, m20) * 0.998;
+    const state: AtsState =
+      setup.stepNumber === 4
+        ? 'STEP 4: TP2 (M20) HIT'
+        : setup.stepNumber === 3
+        ? 'STEP 3: TP1 (M7) HIT'
+        : setup.stepNumber === 2
+        ? 'STEP 2: REVERSAL CONFIRMED'
+        : 'STEP 1: THE WALL';
 
-    const exitedBottom =
-      (curExitedBottom || prevExitedBottomHeld) && stillBeforeBullTP1;
-    const exitedTop =
-      (curExitedTop || prevExitedTopHeld) && stillBeforeBearTP1;
+    const highestHtf = matchedLevels[0].timeframe;
+    const triggerRank = TIMEFRAME_RANK[triggerTf];
+    const htfRank = TIMEFRAME_RANK[highestHtf];
+    const rank =
+      triggerRank * 100 + htfRank * 15 + Math.min(14, matchedLevels.length);
 
-    if (!exitedBottom && !exitedTop) continue;
+    const riskToDidiPct =
+      didiPrice > 0 && livePrice > 0
+        ? side === 'BUY'
+          ? Math.max(0, ((livePrice - didiPrice) / didiPrice) * 100)
+          : Math.max(0, ((didiPrice - livePrice) / livePrice) * 100)
+        : 0;
 
-    const sidesToCheck: Array<'BUY' | 'SELL'> = [];
-    if (exitedBottom) sidesToCheck.push('BUY');
-    if (exitedTop) sidesToCheck.push('SELL');
+    // Use peak Phase 2 BB expansion from the Didi bar so confirmed S2/S3/S4 setups keep divergence credit
+    const bbExpansionPct = setup.didiBbExpansionPct ?? 0;
+    const phase2Diverging = true; // Guaranteed by Step 1 Phase 2 divergence gatekeeper
+    const phase3HookedInward = setup.stepNumber >= 2;
 
-    for (const side of sidesToCheck) {
-      const refExtremePrice =
-        side === 'BUY'
-          ? curExitedBottom
-            ? Math.min(curBar.low, livePrice)
-            : Math.min(prevBar.low, curBar.low, livePrice)
-          : curExitedTop
-          ? Math.max(curBar.high, livePrice)
-          : Math.max(prevBar.high, curBar.high, livePrice);
+    const { score, breakdown } = computeSetupConfidenceScore({
+      triggerTf,
+      side,
+      livePrice,
+      matchedLevels,
+      riskToDidiPct,
+      phase2Diverging,
+      bbExpansionPct,
+      state,
+    });
 
-      const { matchedLevels, matchedBaselines } = findHigherTimeframeSR({
+    const didiM20Price = setup.didiM20Price ?? tfData.latestSMA20?.value ?? null;
+    const didiToM20Pct =
+      setup.didiToM20Pct ??
+      (didiPrice > 0 && didiM20Price !== null && didiM20Price > 0
+        ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /
+          100
+        : null);
+
+    if (
+      !bestMatch ||
+      score > bestMatch.score ||
+      (score === bestMatch.score && rank > bestMatch.rank)
+    ) {
+      bestMatch = {
         triggerTf,
         side,
-        livePrice,
-        refExtremePrice,
-        timeframes,
-      });
-
-      if (matchedLevels.length === 0) continue;
-
-      const highestHtf = matchedLevels[0].timeframe;
-      const triggerRank = TIMEFRAME_RANK[triggerTf];
-      const htfRank = TIMEFRAME_RANK[highestHtf];
-      // Higher trigger timeframe & higher S/R timeframe ALWAYS outrank lower timeframes
-      const rank =
-        triggerRank * 100 + htfRank * 15 + Math.min(14, matchedLevels.length);
-
-      // Step 2 requires the opposite BB to change BOTH direction AND color:
-      // - BUY: upper BB flips from green (up) -> red (down)
-      // - SELL: lower BB flips from red (down) -> green (up)
-      const oppositeBandFlipped =
-        side === 'BUY'
-          ? prevBB.upperGreen && !currBB.upperGreen && currBB.upper < prevBB.upper
-          : !prevBB.lowerGreen && currBB.lowerGreen && currBB.lower > prevBB.lower;
-      const setupConfirmedOnSameSide =
-        tfData.setup1234?.status === 'CONFIRMED' &&
-        tfData.setup1234.isBull === (side === 'BUY');
-      const stillActivelyBreakingOut =
-        (side === 'BUY' ? livePrice < currBB.lower : livePrice > currBB.upper) &&
-        currBB.bandwidth >= prevBB.bandwidth;
-      const phase3HookedInward =
-        (oppositeBandFlipped || setupConfirmedOnSameSide) &&
-        !stillActivelyBreakingOut;
-      const phase2Diverging =
-        currBB.upper > prevBB.upper && currBB.lower < prevBB.lower;
-
-      // Measure Bollinger Band divergence strength (% bandwidth expansion over 1-2 bars)
-      const prev2BB = bbArr.length >= 3 ? bbArr[bbArr.length - 3] : null;
-      const bwExp1 =
-        prevBB.bandwidth > 0
-          ? ((currBB.bandwidth - prevBB.bandwidth) / prevBB.bandwidth) * 100
-          : 0;
-      const bwExp2 =
-        prev2BB && prev2BB.bandwidth > 0
-          ? (((currBB.bandwidth - prev2BB.bandwidth) / prev2BB.bandwidth) *
-              100) *
-            0.65
-          : bwExp1;
-      const bbExpansionPct = Math.max(bwExp1, bwExp2);
-
-      // Sync Didi extreme & M20-at-Didi with the per-TF setup1234 engine when active on same side
-      const tfSetup = tfData.setup1234;
-      const setupMatchesSide =
-        tfSetup &&
-        tfSetup.status !== 'NONE' &&
-        tfSetup.signalPriceLevel !== null &&
-        tfSetup.isBull === (side === 'BUY');
-
-      const didiPrice = setupMatchesSide
-        ? tfSetup.signalPriceLevel!
-        : refExtremePrice;
-
-      // Determine M20 at the exact Didi bar (either from setup1234 or curBar/prevBar)
-      let didiM20Price: number | null = setupMatchesSide
-        ? tfSetup.didiM20Price ?? null
-        : null;
-      if (didiM20Price === null) {
-        const sma20Arr = tfData.sma20;
-        const usedPrevBar =
-          side === 'BUY'
-            ? !curExitedBottom && prevBar.low <= curBar.low
-            : !curExitedTop && prevBar.high >= curBar.high;
-        if (usedPrevBar && sma20Arr.length >= 2) {
-          didiM20Price = sma20Arr[sma20Arr.length - 2].value;
-        } else {
-          didiM20Price = tfData.latestSMA20?.value ?? currBB.mid;
-        }
-      }
-      const didiToM20Pct =
-        didiPrice > 0 && didiM20Price !== null && didiM20Price > 0
-          ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /
-            100
-          : null;
-
-      const riskToDidiPct =
-        didiPrice > 0 && livePrice > 0
-          ? side === 'BUY'
-            ? Math.max(0, ((livePrice - didiPrice) / didiPrice) * 100)
-            : Math.max(0, ((didiPrice - livePrice) / livePrice) * 100)
-          : 0;
-
-      const { score, breakdown } = computeSetupConfidenceScore({
-        triggerTf,
-        side,
-        livePrice,
+        state,
+        stepNumber: setup.stepNumber,
+        highestHtf,
+        rank,
+        score,
+        scoreBreakdown: breakdown,
         matchedLevels,
+        matchedBaselines,
+        didiPrice,
+        didiM20Price,
+        didiToM20Pct,
         riskToDidiPct,
+        phase3HookedInward,
         phase2Diverging,
-        bbExpansionPct,
-      });
-
-      if (
-        !bestMatch ||
-        score > bestMatch.score ||
-        (score === bestMatch.score && rank > bestMatch.rank)
-      ) {
-        bestMatch = {
-          triggerTf,
-          side,
-          highestHtf,
-          rank,
-          score,
-          scoreBreakdown: breakdown,
-          matchedLevels,
-          matchedBaselines,
-          didiPrice,
-          didiM20Price,
-          didiToM20Pct,
-          riskToDidiPct,
-          phase3HookedInward,
-          phase2Diverging,
-        };
-      }
+      };
     }
   }
 
-  // If no fresh Step 1 / Step 2 entry is active, check for Step 3 (TP1 M7 Hit) & Step 4 (TP2 M20 Hit)
-  // progressions from the per-timeframe chronological 1-2-3-4 milestone engine
   if (!bestMatch) {
-    let bestMatureMatch: {
-      triggerTf: Timeframe;
-      side: 'BUY' | 'SELL';
-      highestHtf: Timeframe;
-      rank: number;
-      score: number;
-      scoreBreakdown: SetupScoreBreakdown;
-      matchedLevels: MatchedHTFLevel[];
-      matchedBaselines: ATSBaseline[];
-      didiPrice: number;
-      didiM20Price: number | null;
-      didiToM20Pct: number | null;
-      riskToDidiPct: number;
-      stepNumber: 3 | 4;
-      phase2Diverging: boolean;
-    } | null = null;
-
-    for (const triggerTf of TRIGGER_TIMEFRAMES_DESC) {
-      const tfData = timeframes[triggerTf];
-      const setup = tfData.setup1234;
-      if (
-        !setup ||
-        setup.status !== 'CONFIRMED' ||
-        (setup.stepNumber !== 3 && setup.stepNumber !== 4)
-      ) {
-        continue;
-      }
-
-      const side: 'BUY' | 'SELL' = setup.isBull ? 'BUY' : 'SELL';
-      const didiPrice = setup.signalPriceLevel ?? livePrice;
-      // Ensure Didi wasn't knocked out by >1%
-      if (side === 'BUY' && livePrice < didiPrice * 0.99) continue;
-      if (side === 'SELL' && livePrice > didiPrice * 1.01) continue;
-
-      const { matchedLevels, matchedBaselines } = findHigherTimeframeSR({
-        triggerTf,
-        side,
-        livePrice,
-        refExtremePrice: didiPrice,
-        timeframes,
-      });
-      if (matchedLevels.length === 0) continue;
-
-      const highestHtf = matchedLevels[0].timeframe;
-      const triggerRank = TIMEFRAME_RANK[triggerTf];
-      const htfRank = TIMEFRAME_RANK[highestHtf];
-      const rank =
-        triggerRank * 100 + htfRank * 15 + Math.min(14, matchedLevels.length);
-
-      const bbArr = tfData.bollingerBands;
-      const currBB = bbArr.length >= 2 ? bbArr[bbArr.length - 1] : null;
-      const prevBB = bbArr.length >= 2 ? bbArr[bbArr.length - 2] : null;
-      const phase2Diverging =
-        currBB !== null &&
-        prevBB !== null &&
-        currBB.upper > prevBB.upper &&
-        currBB.lower < prevBB.lower;
-      const bbExpansionPct =
-        currBB && prevBB && prevBB.bandwidth > 0
-          ? ((currBB.bandwidth - prevBB.bandwidth) / prevBB.bandwidth) * 100
-          : 0;
-
-      const riskToDidiPct =
-        didiPrice > 0 && livePrice > 0
-          ? side === 'BUY'
-            ? Math.max(0, ((livePrice - didiPrice) / didiPrice) * 100)
-            : Math.max(0, ((didiPrice - livePrice) / livePrice) * 100)
-          : 0;
-
-      const { score, breakdown } = computeSetupConfidenceScore({
-        triggerTf,
-        side,
-        livePrice,
-        matchedLevels,
-        riskToDidiPct,
-        phase2Diverging,
-        bbExpansionPct,
-      });
-
-      if (
-        !bestMatureMatch ||
-        score > bestMatureMatch.score ||
-        (score === bestMatureMatch.score && rank > bestMatureMatch.rank)
-      ) {
-        bestMatureMatch = {
-          triggerTf,
-          side,
-          highestHtf,
-          rank,
-          score,
-          scoreBreakdown: breakdown,
-          matchedLevels,
-          matchedBaselines,
-          didiPrice,
-          didiM20Price: setup.didiM20Price ?? tfData.latestSMA20?.value ?? null,
-          didiToM20Pct:
-            setup.didiToM20Pct ??
-            (didiPrice > 0 && tfData.latestSMA20
-              ? Math.round(
-                  (Math.abs(tfData.latestSMA20.value - didiPrice) / didiPrice) *
-                    10000
-                ) / 100
-              : null),
-          riskToDidiPct,
-          stepNumber: setup.stepNumber,
-          phase2Diverging,
-        };
-      }
-    }
-
-    if (bestMatureMatch) {
-      const matureState: AtsState =
-        bestMatureMatch.stepNumber === 4
-          ? 'STEP 4: TP2 (M20) HIT'
-          : 'STEP 3: TP1 (M7) HIT';
-      return {
-        state: matureState,
-        setupSide: bestMatureMatch.side,
-        bbExitTimeframe: bestMatureMatch.triggerTf,
-        highestHtfTimeframe: bestMatureMatch.highestHtf,
-        setupHierarchyRank: bestMatureMatch.rank,
-        setupConfidenceScore: bestMatureMatch.score,
-        scoreBreakdown: bestMatureMatch.scoreBreakdown,
-        matchedHtfLevels: bestMatureMatch.matchedLevels,
-        ClusterDensityCount: bestMatureMatch.matchedLevels.length,
-        RiskToDidiPercentage: bestMatureMatch.riskToDidiPct,
-        RiskToDidi: bestMatureMatch.riskToDidiPct,
-        didiPrice: bestMatureMatch.didiPrice,
-        didiM20Price: bestMatureMatch.didiM20Price,
-        didiToM20Pct: bestMatureMatch.didiToM20Pct,
-        clusterLines: bestMatureMatch.matchedBaselines,
-        gatekeeperChecks: {
-          didNotKnockout: true,
-          check1Phase2Diverging: bestMatureMatch.phase2Diverging,
-          check2OuterBandPush: true,
-          check3OnHtfCluster: true,
-          check4Phase3HookedInward: true,
-        },
-      };
-    }
-
     const dBars = timeframes.D.bars;
     const latestD = dBars.length > 0 ? dBars[dBars.length - 1] : null;
     const fallbackDidi = latestD ? latestD.low : livePrice;
@@ -1177,6 +977,7 @@ export function detectAtsSetup(assetData: {
         nearestSrDistPct: 0,
         earlinessPts: 0,
         bbDivergencePts: 0,
+        confirmationPts: 0,
         bbExpansionPct: 0,
         distinctHtfCount: 0,
       },
@@ -1198,12 +999,8 @@ export function detectAtsSetup(assetData: {
     };
   }
 
-  const state: AtsState = bestMatch.phase3HookedInward
-    ? 'STEP 2: REVERSAL CONFIRMED'
-    : 'STEP 1: THE WALL';
-
   return {
-    state,
+    state: bestMatch.state,
     setupSide: bestMatch.side,
     bbExitTimeframe: bestMatch.triggerTf,
     highestHtfTimeframe: bestMatch.highestHtf,
@@ -1415,15 +1212,15 @@ export function evaluateATSScreener(params: {
       } > ${detection.bbExitTimeframe}): ${levelList}.`
     );
     reasoningBullets.push(
-      `Conviction Score: ${detection.setupConfidenceScore}/100 (Timeframes: ${detection.scoreBreakdown.timeframePts}/25 · S/R Count: ${detection.scoreBreakdown.srCountPts}/25 [${detection.ClusterDensityCount} level${
+      `Conviction Score: ${detection.setupConfidenceScore}/100 (Timeframes: ${detection.scoreBreakdown.timeframePts}/25 · S/R Count: ${detection.scoreBreakdown.srCountPts}/20 [${detection.ClusterDensityCount} level${
         detection.ClusterDensityCount > 1 ? 's' : ''
       } across ${detection.scoreBreakdown.distinctHtfCount} HTF${
         detection.scoreBreakdown.distinctHtfCount > 1 ? 's' : ''
-      }] · S/R Closeness: ${detection.scoreBreakdown.srClosenessPts ?? 0}/20 [nearest ${(
+      }] · S/R Closeness: ${detection.scoreBreakdown.srClosenessPts ?? 0}/15 [nearest ${(
         detection.scoreBreakdown.nearestSrDistPct ?? 0
-      ).toFixed(2)}%] · Didi Earliness: ${detection.scoreBreakdown.earlinessPts}/15 · BB Divergence: ${detection.scoreBreakdown.bbDivergencePts}/15 [${
+      ).toFixed(2)}%] · Didi Earliness: ${detection.scoreBreakdown.earlinessPts}/15 · BB Div: ${detection.scoreBreakdown.bbDivergencePts}/10 [${
         detection.scoreBreakdown.bbExpansionPct >= 0 ? '+' : ''
-      }${detection.scoreBreakdown.bbExpansionPct.toFixed(1)}% BW]).`
+      }${detection.scoreBreakdown.bbExpansionPct.toFixed(1)}% BW] · Confirm: ${detection.scoreBreakdown.confirmationPts ?? 0}/15).`
     );
     reasoningBullets.push(
       `Didi Stop-Loss: ${fmtNum(

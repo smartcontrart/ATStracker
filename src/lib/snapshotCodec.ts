@@ -79,8 +79,8 @@ export interface CompactSnapshotWireRow {
   rk: number;
   /** setupConfidenceScore */
   sc: number;
-  /** scoreBreakdown tuple: [tf, sr, close, nearDist, early, bbDiv, bbExp, distinctHtf] */
-  sb?: [number, number, number, number, number, number, number, number];
+  /** scoreBreakdown tuple: [tf, sr, close, nearDist, early, bbDiv, bbExp, distinctHtf, confirm?] */
+  sb?: [number, number, number, number, number, number, number, number, number?];
   /** matchedHtfLevels tuples: [label, tfIdx, kindIdx, price, distPct] */
   ml?: Array<[string, number, number, number, number]>;
   /** ClusterDensityCount */
@@ -250,6 +250,7 @@ export function encodeCompactSnapshot(input: {
           b.bbDivergencePts || 0,
           round2(b.bbExpansionPct || 0),
           b.distinctHtfCount || 0,
+          b.confirmationPts ?? 0,
         ];
       }
       if (r.matchedHtfLevels && r.matchedHtfLevels.length > 0) {
@@ -328,7 +329,7 @@ function buildCompactReasoningBullets(params: {
       setupSide === 'SELL' ? 'Upper' : 'Lower'
     } Bollinger Band on the ${bbExitTimeframe} timeframe.`,
     `Higher-Timeframe ${srType} (${matchedHtfLevels.length} matched > ${bbExitTimeframe}): ${lvlSummary}.`,
-    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/25 · S/R ${scoreBreakdown.srCountPts}/25 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/20 · Didi ${scoreBreakdown.earlinessPts}/15 · BB Div ${scoreBreakdown.bbDivergencePts}/15).`,
+    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/25 · S/R ${scoreBreakdown.srCountPts}/20 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/15 · Didi ${scoreBreakdown.earlinessPts}/15 · BB Div ${scoreBreakdown.bbDivergencePts}/10 · Confirm ${scoreBreakdown.confirmationPts ?? 0}/15).`,
     `Didi Stop-Loss: ${didiPrice} (${riskToDidi.toFixed(2)}% Risk to Didi).`,
   ];
 }
@@ -384,6 +385,7 @@ export function decodeCompactSnapshot(
           nearestSrDistPct: w.sb[3],
           earlinessPts: w.sb[4],
           bbDivergencePts: w.sb[5],
+          confirmationPts: typeof w.sb[8] === 'number' ? w.sb[8] : undefined,
           bbExpansionPct: w.sb[6],
           distinctHtfCount: w.sb[7],
         }
@@ -394,6 +396,7 @@ export function decodeCompactSnapshot(
           nearestSrDistPct: 0,
           earlinessPts: 0,
           bbDivergencePts: 0,
+          confirmationPts: 0,
           bbExpansionPct: 0,
           distinctHtfCount: 0,
         };

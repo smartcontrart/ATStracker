@@ -932,6 +932,19 @@ function populateSetup1234Signals(
     let isBullSetup = true;
     let chosenConfluences: string[] = [];
 
+    const isBbDivergingAt = (idx: number): boolean => {
+      if (idx < 1 || idx >= tfData.bollingerBands.length) return false;
+      const cur = tfData.bollingerBands[idx];
+      const prev = tfData.bollingerBands[idx - 1];
+      return (
+        cur.upperGreen &&
+        !cur.lowerGreen &&
+        cur.upper > prev.upper &&
+        cur.lower < prev.lower &&
+        cur.bandwidth > prev.bandwidth
+      );
+    };
+
     for (let lb = 0; lb <= maxLookback; lb++) {
       const barIdx = bars.length - 1 - lb;
       const testBar = bars[barIdx];
@@ -941,12 +954,38 @@ function populateSetup1234Signals(
           ? tfData.bollingerBands[bbIdx]
           : tfData.latestBB;
 
-      // Strictly require an actual Bollinger Band exit/touch on EVERY bar (including live bar lb === 0)
+      // Step 1 (Didi) requires:
+      // 1) Meaningful Bollinger Band exit: CLOSE outside BB OR deep wick (>= 0.35% outside & >= 15% of bar range)
+      // 2) Active Phase 2 BB divergence (upper BB green/up AND lower BB red/down with expanding bandwidth)
       const validBB = Boolean(bbAtBar && bbAtBar.upper > bbAtBar.lower);
-      let bullStillValid =
-        validBB && Boolean(bbAtBar && testBar.low <= bbAtBar.lower * 1.002);
-      let bearStillValid =
-        validBB && Boolean(bbAtBar && testBar.high >= bbAtBar.upper * 0.998);
+      const barRange = Math.max(0, testBar.high - testBar.low);
+      const bullOutAmt = bbAtBar ? bbAtBar.lower - testBar.low : 0;
+      const bearOutAmt = bbAtBar ? testBar.high - bbAtBar.upper : 0;
+      const bullDeepExit =
+        validBB &&
+        Boolean(
+          bbAtBar &&
+            (testBar.close < bbAtBar.lower ||
+              (testBar.low < bbAtBar.lower &&
+                bbAtBar.lower > 0 &&
+                bullOutAmt / bbAtBar.lower >= 0.0035 &&
+                bullOutAmt >= barRange * 0.15))
+        );
+      const bearDeepExit =
+        validBB &&
+        Boolean(
+          bbAtBar &&
+            (testBar.close > bbAtBar.upper ||
+              (testBar.high > bbAtBar.upper &&
+                bbAtBar.upper > 0 &&
+                bearOutAmt / bbAtBar.upper >= 0.0035 &&
+                bearOutAmt >= barRange * 0.15))
+        );
+      const bbDivergingAtBar =
+        isBbDivergingAt(bbIdx) || isBbDivergingAt(bbIdx - 1);
+
+      let bullStillValid = bullDeepExit && bbDivergingAtBar;
+      let bearStillValid = bearDeepExit && bbDivergingAtBar;
 
       if (lb > 0) {
         const bullInvalidFloor = testBar.low * 0.995;
@@ -1263,6 +1302,26 @@ function populateSetup1234Signals(
       ? 3
       : 2;
 
+    // Peak Phase 2 BB bandwidth expansion % at the Didi bar (preserved after S2 turns inward)
+    let didiBbExpansionPct = 0;
+    const didiBbIdx = didiBarIdx - bbOffset;
+    if (didiBbIdx >= 1 && didiBbIdx < bbArr.length) {
+      const bbD = bbArr[didiBbIdx];
+      const bbDPrev = bbArr[didiBbIdx - 1];
+      const bw1 =
+        bbDPrev.bandwidth > 0
+          ? ((bbD.bandwidth - bbDPrev.bandwidth) / bbDPrev.bandwidth) * 100
+          : 0;
+      const bbDPrev2 = didiBbIdx >= 2 ? bbArr[didiBbIdx - 2] : null;
+      const bw2 =
+        bbDPrev2 && bbDPrev2.bandwidth > 0
+          ? (((bbD.bandwidth - bbDPrev2.bandwidth) / bbDPrev2.bandwidth) *
+              100) *
+            0.65
+          : bw1;
+      didiBbExpansionPct = Math.max(0, Math.round(Math.max(bw1, bw2) * 10) / 10);
+    }
+
     tfData.setup1234 = {
       status: isConfirmed ? 'CONFIRMED' : 'CANDIDATE',
       stepNumber,
@@ -1279,6 +1338,7 @@ function populateSetup1234Signals(
       tp2Hit,
       didiM20Price,
       didiToM20Pct,
+      didiBbExpansionPct,
       didiBreached,
     };
   }

@@ -915,7 +915,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                           {
                             label: 'HTF S/R Count',
                             val: payload.screener.scoreBreakdown.srCountPts,
-                            max: 25,
+                            max: 20,
                           },
                           {
                             label: `S/R Closeness (${(
@@ -925,7 +925,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             val:
                               payload.screener.scoreBreakdown.srClosenessPts ??
                               0,
-                            max: 20,
+                            max: 15,
                           },
                           {
                             label: 'Didi Earliness',
@@ -941,6 +941,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                               0
                             )}%)`,
                             val: payload.screener.scoreBreakdown.bbDivergencePts,
+                            max: 10,
+                          },
+                          {
+                            label: 'Confirmation',
+                            val:
+                              payload.screener.scoreBreakdown.confirmationPts ??
+                              0,
                             max: 15,
                           },
                         ] as Array<{ label: string; val: number; max: number }>
