@@ -604,8 +604,8 @@ export function detectBollingerCompression(
   const bbCompressing = curr.bandwidth < prev.bandwidth;
   const oppositeBandCurvingInwards =
     currentPrice <= curr.mid
-      ? curr.upper < prev.upper
-      : curr.lower > prev.lower;
+      ? prev.upperGreen && !curr.upperGreen && curr.upper < prev.upper
+      : !prev.lowerGreen && curr.lowerGreen && curr.lower > prev.lower;
 
   return { oppositeBandCurvingInwards, bbCompressing };
 }
@@ -1094,7 +1094,10 @@ function populateSetup1234Signals(
     const tp1Sma7 = tfData.latestSMA7.value;
     const tp2Sma20 = tfData.latestSMA20.value;
 
-    // Step 2 (Phase 3): First bar at or after bestSignalBarIdx where the opposite BB hooks inward
+    // Step 2 (Phase 3): First bar at or after bestSignalBarIdx where the opposite BB
+    // changes BOTH direction AND color:
+    // - Bull setup: upper BB flips from green (up) -> red (down)
+    // - Short setup: lower BB flips from red (down) -> green (up)
     // (cannot fire on a fresh live breakout bar still closing outside the outer band)
     let step2BarIdx = -1;
     let step2BandPrice: number | null = null;
@@ -1104,8 +1107,8 @@ function populateSetup1234Signals(
       const bbK = bbArr[bbKIdx];
       const bbKPrev = bbArr[bbKIdx - 1];
       const oppositeHooked = isBullSetup
-        ? bbK.upper < bbKPrev.upper
-        : bbK.lower > bbKPrev.lower;
+        ? bbKPrev.upperGreen && !bbK.upperGreen && bbK.upper < bbKPrev.upper
+        : !bbKPrev.lowerGreen && bbK.lowerGreen && bbK.lower > bbKPrev.lower;
       const freshOutside =
         k === bestSignalBarIdx &&
         (isBullSetup ? bars[k].close < bbK.lower : bars[k].close > bbK.upper);

@@ -896,15 +896,22 @@ export function detectAtsSetup(assetData: {
       const rank =
         triggerRank * 100 + htfRank * 15 + Math.min(14, matchedLevels.length);
 
-      const oppositeHookedInward =
+      // Step 2 requires the opposite BB to change BOTH direction AND color:
+      // - BUY: upper BB flips from green (up) -> red (down)
+      // - SELL: lower BB flips from red (down) -> green (up)
+      const oppositeBandFlipped =
         side === 'BUY'
-          ? currBB.upper < prevBB.upper
-          : currBB.lower > prevBB.lower;
+          ? prevBB.upperGreen && !currBB.upperGreen && currBB.upper < prevBB.upper
+          : !prevBB.lowerGreen && currBB.lowerGreen && currBB.lower > prevBB.lower;
+      const setupConfirmedOnSameSide =
+        tfData.setup1234?.status === 'CONFIRMED' &&
+        tfData.setup1234.isBull === (side === 'BUY');
       const stillActivelyBreakingOut =
         (side === 'BUY' ? livePrice < currBB.lower : livePrice > currBB.upper) &&
         currBB.bandwidth >= prevBB.bandwidth;
       const phase3HookedInward =
-        oppositeHookedInward && !stillActivelyBreakingOut;
+        (oppositeBandFlipped || setupConfirmedOnSameSide) &&
+        !stillActivelyBreakingOut;
       const phase2Diverging =
         currBB.upper > prevBB.upper && currBB.lower < prevBB.lower;
 
