@@ -20,7 +20,12 @@ import { cn } from '@/lib/utils';
 import { type ActiveDashboardView, useATSStore } from '@/store/useATSStore';
 import type { AssetCategory, ScreenerResult } from '@/types/ats';
 
-const VALID_CATEGORIES = new Set<AssetCategory>(['stocks', 'crypto', 'forex']);
+const VALID_CATEGORIES = new Set<AssetCategory>([
+  'stocks',
+  'crypto',
+  'forex',
+  'commodities',
+]);
 
 export const ATSDashboard: React.FC = () => {
   const router = useRouter();
@@ -400,6 +405,8 @@ export const ATSDashboard: React.FC = () => {
             ? 'BTCUSDT'
             : nextCategory === 'forex'
             ? 'EURUSD=X'
+            : nextCategory === 'commodities'
+            ? 'GC=F'
             : 'AAPL');
 
         selectAssetAndNavigate(fallbackSymbol, nextCategory);

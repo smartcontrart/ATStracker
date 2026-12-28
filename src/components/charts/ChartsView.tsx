@@ -30,17 +30,30 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { isAnyStepState } from '@/lib/atsScreener';
-import { cn, formatPrice } from '@/lib/utils';
+import { cn, computeDidiToM20Metrics, formatPrice } from '@/lib/utils';
 import { useATSStore } from '@/store/useATSStore';
 import {
   ALL_TIMEFRAMES,
   type AssetCategory,
   type ATSBaseline,
   type AtsState,
-  CHART_GRID_TIMEFRAMES,
   type MTFAssetPayload,
   type Timeframe,
 } from '@/types/ats';
+
+/**
+ * Responsive 6-Pane Chart Grid Order:
+ * - Mobile / Tablet (< xl): chronological D, W, M, 3M, 6M, 12M
+ * - Desktop 3-column (xl+): Top row D, W, M / Bottom row inverted 12M, 6M, 3M
+ */
+const DESKTOP_GRID_ORDER_CLASS: Record<Timeframe, string> = {
+  D: 'xl:order-1',
+  W: 'xl:order-2',
+  M: 'xl:order-3',
+  '12M': 'xl:order-4',
+  '6M': 'xl:order-5',
+  '3M': 'xl:order-6',
+};
 
 interface ChartsViewProps {
   onBackToScreener: () => void;
@@ -671,6 +684,54 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                       </span>
                     </div>
 
+                    {(() => {
+                      const didiM20 = computeDidiToM20Metrics({
+                        livePrice: payload.livePrice,
+                        didiPrice: payload.screener.didiPrice,
+                        didiM20Price: payload.screener.didiM20Price,
+                        didiToM20Pct: payload.screener.didiToM20Pct,
+                        setupSide: payload.screener.setupSide,
+                      });
+                      if (!didiM20) return null;
+                      return (
+                        <div className="rounded-md border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-zinc-800/80 dark:bg-zinc-900/50 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Didi → M20
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-sky-700 dark:text-cyan-400">
+                                {didiM20.didiToM20Pct.toFixed(2)}%
+                              </span>
+                              {didiM20.rrToM20 !== null && (
+                                <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  {didiM20.rrToM20 >= 9.9
+                                    ? '>9.9R'
+                                    : `${didiM20.rrToM20.toFixed(1)}R`}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[9px] text-amber-600 dark:text-amber-400 font-bold">
+                              Didi
+                            </span>
+                            <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500"
+                                style={{
+                                  width: `${Math.max(4, didiM20.progressPct)}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="text-[9px] text-sky-700 dark:text-cyan-400 font-bold">
+                              M20
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-500 dark:text-zinc-400">
                         TP1 (M7)
@@ -942,13 +1003,45 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
         />
       )}
 
-      {/* 6-Pane Simultaneous Multi-Timeframe Chart Grid: Top (D, W, M) / Bottom Inverted (12M, 6M, 3M) */}
+      {/* Sticky Mobile Timeframe Jump Bar (D, W, M, 3M, 6M, 12M) */}
+      {payload && (
+        <div className="md:hidden sticky top-0 z-20 -mx-1 px-1 py-1.5 backdrop-blur-md bg-slate-50/90 dark:bg-[#05070b]/90 border-b border-slate-200/80 dark:border-zinc-800/80">
+          <div className="grid grid-cols-6 gap-1">
+            {ALL_TIMEFRAMES.map((tf) => {
+              const hasWall = wallTypeByTf.has(tf);
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById(`chart-pane-${tf}`);
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className={cn(
+                    'rounded-md py-1.5 font-mono text-[11px] font-bold transition-colors border',
+                    hasWall
+                      ? 'border-amber-400/70 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-zinc-800 dark:bg-[#0b0e14] dark:text-zinc-300'
+                  )}
+                >
+                  {tf}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 6-Pane Simultaneous Multi-Timeframe Chart Grid: Mobile (D..12M) / Desktop xl (D,W,M / 12M,6M,3M) */}
       {loading && !payload ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {CHART_GRID_TIMEFRAMES.map((tf) => (
+          {ALL_TIMEFRAMES.map((tf) => (
             <div
               key={tf}
-              className="flex h-[320px] flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 animate-pulse dark:border-zinc-800 dark:bg-[#0b0e14]"
+              className={cn(
+                'flex h-[320px] flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 animate-pulse dark:border-zinc-800 dark:bg-[#0b0e14]',
+                DESKTOP_GRID_ORDER_CLASS[tf]
+              )}
             >
               <div className="h-5 w-32 rounded bg-slate-100 dark:bg-zinc-800" />
               <div className="h-56 w-full rounded bg-slate-50 dark:bg-zinc-900" />
@@ -959,14 +1052,18 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
         payload && (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {CHART_GRID_TIMEFRAMES.map((tf) => {
+              {ALL_TIMEFRAMES.map((tf) => {
                 const isFocused = focusedTf === tf;
                 const wallHighlight = wallTypeByTf.get(tf) ?? null;
                 return (
                   <div
                     key={tf}
+                    id={`chart-pane-${tf}`}
                     className={cn(
-                      isFocused && 'md:col-span-2 xl:col-span-3 order-first'
+                      'scroll-mt-14',
+                      DESKTOP_GRID_ORDER_CLASS[tf],
+                      isFocused &&
+                        'md:col-span-2 xl:col-span-3 order-first xl:order-first'
                     )}
                   >
                     <ATSChart

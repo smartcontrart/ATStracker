@@ -814,6 +814,8 @@ export function detectAtsSetup(assetData: {
     matchedLevels: MatchedHTFLevel[];
     matchedBaselines: ATSBaseline[];
     didiPrice: number;
+    didiM20Price: number | null;
+    didiToM20Pct: number | null;
     riskToDidiPct: number;
     phase3HookedInward: boolean;
     phase2Diverging: boolean;
@@ -920,7 +922,40 @@ export function detectAtsSetup(assetData: {
           : bwExp1;
       const bbExpansionPct = Math.max(bwExp1, bwExp2);
 
-      const didiPrice = refExtremePrice;
+      // Sync Didi extreme & M20-at-Didi with the per-TF setup1234 engine when active on same side
+      const tfSetup = tfData.setup1234;
+      const setupMatchesSide =
+        tfSetup &&
+        tfSetup.status !== 'NONE' &&
+        tfSetup.signalPriceLevel !== null &&
+        tfSetup.isBull === (side === 'BUY');
+
+      const didiPrice = setupMatchesSide
+        ? tfSetup.signalPriceLevel!
+        : refExtremePrice;
+
+      // Determine M20 at the exact Didi bar (either from setup1234 or curBar/prevBar)
+      let didiM20Price: number | null = setupMatchesSide
+        ? tfSetup.didiM20Price ?? null
+        : null;
+      if (didiM20Price === null) {
+        const sma20Arr = tfData.sma20;
+        const usedPrevBar =
+          side === 'BUY'
+            ? !curExitedBottom && prevBar.low <= curBar.low
+            : !curExitedTop && prevBar.high >= curBar.high;
+        if (usedPrevBar && sma20Arr.length >= 2) {
+          didiM20Price = sma20Arr[sma20Arr.length - 2].value;
+        } else {
+          didiM20Price = tfData.latestSMA20?.value ?? currBB.mid;
+        }
+      }
+      const didiToM20Pct =
+        didiPrice > 0 && didiM20Price !== null && didiM20Price > 0
+          ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /
+            100
+          : null;
+
       const riskToDidiPct =
         didiPrice > 0 && livePrice > 0
           ? side === 'BUY'
@@ -953,6 +988,8 @@ export function detectAtsSetup(assetData: {
           matchedLevels,
           matchedBaselines,
           didiPrice,
+          didiM20Price,
+          didiToM20Pct,
           riskToDidiPct,
           phase3HookedInward,
           phase2Diverging,
@@ -974,6 +1011,8 @@ export function detectAtsSetup(assetData: {
       matchedLevels: MatchedHTFLevel[];
       matchedBaselines: ATSBaseline[];
       didiPrice: number;
+      didiM20Price: number | null;
+      didiToM20Pct: number | null;
       riskToDidiPct: number;
       stepNumber: 3 | 4;
       phase2Diverging: boolean;
@@ -1056,6 +1095,15 @@ export function detectAtsSetup(assetData: {
           matchedLevels,
           matchedBaselines,
           didiPrice,
+          didiM20Price: setup.didiM20Price ?? tfData.latestSMA20?.value ?? null,
+          didiToM20Pct:
+            setup.didiToM20Pct ??
+            (didiPrice > 0 && tfData.latestSMA20
+              ? Math.round(
+                  (Math.abs(tfData.latestSMA20.value - didiPrice) / didiPrice) *
+                    10000
+                ) / 100
+              : null),
           riskToDidiPct,
           stepNumber: setup.stepNumber,
           phase2Diverging,
@@ -1081,6 +1129,8 @@ export function detectAtsSetup(assetData: {
         RiskToDidiPercentage: bestMatureMatch.riskToDidiPct,
         RiskToDidi: bestMatureMatch.riskToDidiPct,
         didiPrice: bestMatureMatch.didiPrice,
+        didiM20Price: bestMatureMatch.didiM20Price,
+        didiToM20Pct: bestMatureMatch.didiToM20Pct,
         clusterLines: bestMatureMatch.matchedBaselines,
         gatekeeperChecks: {
           didNotKnockout: true,
@@ -1099,6 +1149,12 @@ export function detectAtsSetup(assetData: {
       fallbackDidi > 0
         ? Math.max(0, ((livePrice - fallbackDidi) / fallbackDidi) * 100)
         : 0;
+    const fallbackM20 = timeframes.D.latestSMA20?.value ?? null;
+    const fallbackDidiToM20Pct =
+      fallbackDidi > 0 && fallbackM20 !== null && fallbackM20 > 0
+        ? Math.round((Math.abs(fallbackM20 - fallbackDidi) / fallbackDidi) * 10000) /
+          100
+        : null;
 
     return {
       state: 'NO SETUP',
@@ -1122,6 +1178,8 @@ export function detectAtsSetup(assetData: {
       RiskToDidiPercentage: fallbackRisk,
       RiskToDidi: fallbackRisk,
       didiPrice: fallbackDidi,
+      didiM20Price: fallbackM20,
+      didiToM20Pct: fallbackDidiToM20Pct,
       clusterLines: [],
       gatekeeperChecks: {
         didNotKnockout: true,
@@ -1150,6 +1208,8 @@ export function detectAtsSetup(assetData: {
     RiskToDidiPercentage: bestMatch.riskToDidiPct,
     RiskToDidi: bestMatch.riskToDidiPct,
     didiPrice: bestMatch.didiPrice,
+    didiM20Price: bestMatch.didiM20Price,
+    didiToM20Pct: bestMatch.didiToM20Pct,
     clusterLines: bestMatch.matchedBaselines,
     gatekeeperChecks: {
       didNotKnockout: true,
@@ -1394,6 +1454,8 @@ export function evaluateATSScreener(params: {
     RiskToDidi: detection.RiskToDidi,
     RiskToDidiPercentage: detection.RiskToDidiPercentage,
     didiPrice: detection.didiPrice,
+    didiM20Price: detection.didiM20Price,
+    didiToM20Pct: detection.didiToM20Pct,
     gatekeeperChecks: detection.gatekeeperChecks,
     isAtWall,
     isAtSupportWall,

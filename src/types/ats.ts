@@ -1,4 +1,4 @@
-export type AssetCategory = 'stocks' | 'crypto' | 'forex';
+export type AssetCategory = 'stocks' | 'crypto' | 'forex' | 'commodities';
 
 export type Timeframe = 'D' | 'W' | 'M' | '3M' | '6M' | '12M';
 
@@ -189,6 +189,12 @@ export interface TimeframeSetup1234 {
   tp2Sma20: number | null;
   tp1Hit: boolean;
   tp2Hit: boolean;
+  /** SMA 20 value at the time of the Didi extreme bar */
+  didiM20Price?: number | null;
+  /** Percentage distance between Didi extreme and M20 at the time of Didi: |M20 - Didi| / Didi * 100 */
+  didiToM20Pct?: number | null;
+  /** True if a subsequent bar wicked/closed beyond the Didi extreme line */
+  didiBreached?: boolean;
 }
 
 export interface TimeframeATSData {
@@ -291,6 +297,10 @@ export interface AtsStateDetectionResult {
   RiskToDidiPercentage: number;
   RiskToDidi: number;
   didiPrice: number;
+  /** M20 on the trigger timeframe at the time of the Didi bar */
+  didiM20Price?: number | null;
+  /** Percentage distance between Didi and M20 at the time of Didi */
+  didiToM20Pct?: number | null;
   clusterLines: ATSBaseline[];
   gatekeeperChecks: {
     didNotKnockout: boolean;
@@ -333,6 +343,10 @@ export interface ScreenerResult {
   RiskToDidiPercentage: number;
   /** Didi extreme stop-loss price reached during the Phase 2 BB expansion */
   didiPrice: number;
+  /** M20 on the trigger timeframe at the time of the Didi bar */
+  didiM20Price?: number | null;
+  /** Percentage distance between Didi and M20 at the time of Didi */
+  didiToM20Pct?: number | null;
   gatekeeperChecks: AtsStateDetectionResult['gatekeeperChecks'];
   isAtWall: boolean;
   isAtSupportWall: boolean;

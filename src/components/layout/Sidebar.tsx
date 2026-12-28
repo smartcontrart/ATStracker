@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { MarketToggle } from '@/components/ui/market-toggle';
 import { getStockSector, type StockSector } from '@/data/stockSectors';
 import {
+  getCommodityDisplayLabel,
   RUSSELL_2000_FALLBACK_TICKERS,
   STOXX_600_FALLBACK_TICKERS,
   UNIQUE_SP500_TICKERS,
@@ -40,6 +41,7 @@ const CATEGORY_HIT_TITLES: Record<AssetCategory, string> = {
   stocks: 'Hottest Stonk Plays',
   crypto: 'Hottest Shitcoin Plays',
   forex: 'Hottest Fiat Plays',
+  commodities: 'Hottest 🤘 Rocks & Barrels',
 };
 
 function shortStateTag(
@@ -269,7 +271,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     return watchlists[activeCategory].slice(0, 20).map((sym) => ({
       symbol: sym,
-      displaySymbol: sym.replace(/=X$/, ''),
+      displaySymbol:
+        activeCategory === 'commodities' && sym.endsWith('=F')
+          ? getCommodityDisplayLabel(sym)
+          : sym.replace(/=X$/, ''),
       atsState: null as AtsState | null,
       density: 0,
       riskToDidi: 0,

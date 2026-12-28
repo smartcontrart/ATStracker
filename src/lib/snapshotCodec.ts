@@ -89,6 +89,10 @@ export interface CompactSnapshotWireRow {
   rd: number;
   /** didiPrice */
   dp: number;
+  /** didiM20Price (M20 at the time of Didi) */
+  dm?: number;
+  /** didiToM20Pct (|M20 - Didi| / Didi * 100) */
+  d2?: number;
   /** check1Phase2Diverging */
   p2?: 1;
   /** activeWallLabel (active rows only) */
@@ -198,6 +202,20 @@ export function encodeCompactSnapshot(input: {
       dp: round4(r.didiPrice || 0),
       hm,
     };
+
+    if (
+      typeof r.didiM20Price === 'number' &&
+      Number.isFinite(r.didiM20Price) &&
+      r.didiM20Price > 0
+    ) {
+      wire.dm = round4(r.didiM20Price);
+    }
+    if (
+      typeof r.didiToM20Pct === 'number' &&
+      Number.isFinite(r.didiToM20Pct)
+    ) {
+      wire.d2 = round2(r.didiToM20Pct);
+    }
 
     if (r.displaySymbol && r.displaySymbol !== r.symbol) {
       wire.ds = r.displaySymbol;
@@ -445,6 +463,12 @@ export function decodeCompactSnapshot(
       RiskToDidi: w.rd,
       RiskToDidiPercentage: w.rd,
       didiPrice: w.dp,
+      didiM20Price: w.dm ?? null,
+      didiToM20Pct:
+        w.d2 ??
+        (w.dm && w.dp > 0
+          ? round2((Math.abs(w.dm - w.dp) / w.dp) * 100)
+          : null),
       gatekeeperChecks: {
         didNotKnockout: atsState !== 'INVALIDATED',
         check1Phase2Diverging: Boolean(w.p2),

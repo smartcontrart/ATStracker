@@ -6,7 +6,12 @@ import type { AssetCategory, ScreenerResult } from '@/types/ats';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const VALID_CATEGORIES = new Set<AssetCategory>(['stocks', 'crypto', 'forex']);
+const VALID_CATEGORIES = new Set<AssetCategory>([
+  'stocks',
+  'crypto',
+  'forex',
+  'commodities',
+]);
 
 async function mapWithConcurrency<T, R>(
   items: T[],

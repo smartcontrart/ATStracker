@@ -1,4 +1,4 @@
-name: Daily ATS Market Scan (S&P 500 + STOXX 600 + Russell 2000 + Crypto + FX)
+name: Daily ATS Market Scan (S&P 500 + STOXX 600 + Russell 2000 + Crypto + FX + Commodities)
 
 on:
   schedule:
@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       categories:
-        description: 'Categories to scan (comma-separated: stocks,crypto,forex)'
+        description: 'Categories to scan (comma-separated: stocks,crypto,forex,commodities)'
         required: false
-        default: 'stocks,crypto,forex'
+        default: 'stocks,crypto,forex,commodities'
 
 permissions:
   contents: write
@@ -49,7 +49,7 @@ jobs:
 
       - name: Run Daily ATS Screener Scan
         run: |
-          CATEGORIES="${{ github.event.inputs.categories || 'stocks,crypto,forex' }}"
+          CATEGORIES="${{ github.event.inputs.categories || 'stocks,crypto,forex,commodities' }}"
           node scripts/daily-scan.mts \
             --out scan-output \
             --prev .prev-scan-data \
@@ -58,7 +58,7 @@ jobs:
 
       - name: Preserve untouched category snapshots
         run: |
-          for f in stocks.json crypto.json forex.json; do
+          for f in stocks.json crypto.json forex.json commodities.json; do
             if [ ! -f "scan-output/$f" ] && [ -f ".prev-scan-data/$f" ]; then
               cp ".prev-scan-data/$f" "scan-output/$f"
             fi

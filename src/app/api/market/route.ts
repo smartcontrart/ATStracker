@@ -5,7 +5,12 @@ import { AssetCategory } from '@/types/ats';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const VALID_CATEGORIES = new Set<AssetCategory>(['stocks', 'crypto', 'forex']);
+const VALID_CATEGORIES = new Set<AssetCategory>([
+  'stocks',
+  'crypto',
+  'forex',
+  'commodities',
+]);
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

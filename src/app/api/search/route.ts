@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import YahooFinance from 'yahoo-finance2';
 import {
+  ALL_COMMODITY_TICKERS,
+  COMMODITY_DISPLAY_NAMES,
+  getCommodityDisplayLabel,
   MASTER_STOCKS_UNIVERSE,
   TOP_50_FOREX_TICKERS,
   TOP_100_CRYPTO_TICKERS,
@@ -185,6 +188,26 @@ function buildLocalMatches(rawQuery: string): AssetSearchItem[] {
     }
   }
 
+  // 3b. Match against Commodity Futures & ETFs by symbol or human name
+  for (const commSym of ALL_COMMODITY_TICKERS) {
+    const humanName = COMMODITY_DISPLAY_NAMES[commSym] || commSym;
+    const isFuture = commSym.endsWith('=F');
+    if (
+      commSym.includes(q) ||
+      commSym.replace(/=F$/, '') === alphaOnly ||
+      humanName.toUpperCase().includes(q)
+    ) {
+      matches.push({
+        symbol: commSym,
+        displaySymbol: isFuture ? getCommodityDisplayLabel(commSym) : commSym,
+        name: humanName,
+        category: 'commodities',
+        exchange: isFuture ? 'Futures' : 'Commodity ETF',
+        typeLabel: isFuture ? 'Commodity Future' : 'Commodity ETF',
+      });
+    }
+  }
+
   // 4. Exact / prefix Tracked Stock Universe matches (S&P 500 + 14 AT.S Thematic Lists)
   for (const sSym of MASTER_STOCKS_UNIVERSE) {
     if (sSym === q || sSym.startsWith(q)) {
@@ -247,6 +270,15 @@ export async function GET(request: NextRequest) {
             category: 'forex',
             exchange: exchange || 'FX',
             typeLabel: 'Forex Pair',
+          });
+        } else if (qType === 'FUTURE') {
+          remoteItems.push({
+            symbol: quote.symbol,
+            displaySymbol: getCommodityDisplayLabel(quote.symbol),
+            name: COMMODITY_DISPLAY_NAMES[quote.symbol] || name,
+            category: 'commodities',
+            exchange: exchange || 'Futures',
+            typeLabel: 'Commodity Future',
           });
         } else if (qType === 'CRYPTOCURRENCY') {
           const base = quote.symbol.split('-')[0] || quote.symbol;

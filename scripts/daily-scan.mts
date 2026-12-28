@@ -14,7 +14,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ALL_COMMODITY_TICKERS,
   ALL_THEMATIC_TICKERS,
+  COMMODITY_ETF_TICKERS,
+  COMMODITY_FUTURES_TICKERS,
   RUSSELL_2000_FALLBACK_TICKERS,
   STOXX_600_FALLBACK_TICKERS,
   THEMATIC_STOCK_LISTS,
@@ -568,11 +571,11 @@ async function main() {
   const requestedCategories = (
     typeof args.categories === 'string'
       ? args.categories.split(',')
-      : ['stocks', 'crypto', 'forex']
+      : ['stocks', 'crypto', 'forex', 'commodities']
   )
     .map((c) => c.trim().toLowerCase())
     .filter((c): c is AssetCategory =>
-      c === 'stocks' || c === 'crypto' || c === 'forex'
+      c === 'stocks' || c === 'crypto' || c === 'forex' || c === 'commodities'
     );
 
   fs.mkdirSync(outDir, { recursive: true });
@@ -676,6 +679,32 @@ async function main() {
       totalScanned: forexSnap.totalScanned,
       activeSetupCount: forexSnap.activeSetupCount,
       failedCount: forexSnap.failedCount,
+    };
+  }
+
+  if (requestedCategories.includes('commodities')) {
+    const syms = limit
+      ? ALL_COMMODITY_TICKERS.slice(0, limit)
+      : ALL_COMMODITY_TICKERS;
+    const commSnap = await scanCategory({
+      category: 'commodities',
+      symbols: syms,
+      universes: {
+        all_commodities: ALL_COMMODITY_TICKERS,
+        futures: COMMODITY_FUTURES_TICKERS,
+        etfs: COMMODITY_ETF_TICKERS,
+      },
+      concurrency,
+    });
+    fs.writeFileSync(
+      path.join(outDir, 'commodities.json'),
+      JSON.stringify(encodeCompactSnapshot(commSnap))
+    );
+    (meta.categories as Record<string, unknown>).commodities = {
+      scannedAt: commSnap.scannedAt,
+      totalScanned: commSnap.totalScanned,
+      activeSetupCount: commSnap.activeSetupCount,
+      failedCount: commSnap.failedCount,
     };
   }
 

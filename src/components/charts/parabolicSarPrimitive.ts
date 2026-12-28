@@ -55,8 +55,17 @@ interface ScreenStepBadge {
   placeBelow: boolean;
 }
 
+interface ScreenDidiRay {
+  xStart: number;
+  y: number;
+  hasVisibleOrigin: boolean;
+  label: string;
+  breached: boolean;
+}
+
 interface ScreenSetupOverlay {
   steps: ScreenStepBadge[];
+  didiRay: ScreenDidiRay | null;
   isBull: boolean;
   targetX: number;
   bille1Y: number | null; // SMA 7
@@ -177,9 +186,60 @@ class ParabolicSARPaneRenderer implements ISeriesPrimitivePaneRenderer {
         context.fill();
       }
 
-      // 3. Draw Setup 1-2-3-4 Overlay (Signal Orange / Vert + 2 billes noires SMA7 & SMA20)
+      // 3. Draw Setup 1-2-3-4 Overlay (Didi Dashed Orange Ray + Step 1/2/3/4 + 2 billes noires SMA7 & SMA20)
       if (this.setupOverlay) {
         const ov = this.setupOverlay;
+
+        // 3a. Dashed Orange Horizontal Didi Support/Resistance Ray from extreme candle -> right edge
+        if (ov.didiRay) {
+          const ray = ov.didiRay;
+          const crispY = Math.round(ray.y) + 0.5;
+          const rayColor = ray.breached ? '#e11d48' : '#f97316';
+
+          context.save();
+          context.strokeStyle = rayColor;
+          context.lineWidth = 1.6;
+          context.setLineDash([5, 4]);
+          context.beginPath();
+          context.moveTo(ray.xStart, crispY);
+          context.lineTo(mediaSize.width, crispY);
+          context.stroke();
+          context.setLineDash([]);
+
+          if (ray.hasVisibleOrigin) {
+            context.beginPath();
+            context.arc(ray.xStart, crispY, 2.8, 0, Math.PI * 2);
+            context.fillStyle = rayColor;
+            context.fill();
+          }
+
+          // Compact Didi label at right side of ray
+          context.font = 'bold 9px ui-monospace, SFMono-Regular, monospace';
+          const textW = context.measureText(ray.label).width;
+          const padX = 4;
+          const boxW = textW + padX * 2;
+          const boxH = 13;
+          const boxX = Math.max(
+            ray.xStart + 6,
+            mediaSize.width - boxW - 4
+          );
+          const boxY = ov.isBull
+            ? Math.min(mediaSize.height - boxH - 2, crispY + 3)
+            : Math.max(2, crispY - boxH - 3);
+
+          context.fillStyle = ray.breached
+            ? 'rgba(225, 29, 72, 0.92)'
+            : 'rgba(249, 115, 22, 0.92)';
+          context.beginPath();
+          context.roundRect(boxX, boxY, boxW, boxH, 3);
+          context.fill();
+
+          context.fillStyle = '#ffffff';
+          context.textBaseline = 'middle';
+          context.fillText(ray.label, boxX + padX, boxY + boxH / 2 + 0.5);
+          context.textBaseline = 'alphabetic';
+          context.restore();
+        }
 
         const drawBlackBall = (y: number, tag: string) => {
           context.beginPath();
@@ -439,15 +499,40 @@ class ParabolicSARPaneView implements ISeriesPrimitivePaneView {
         const sx = timeScale.timeToCoordinate(st.time as Time);
         const sy = series.priceToCoordinate(st.price);
         if (sx === null || sy === null) continue;
-        // Buy: Steps 1 & 2 below the low, Steps 3 & 4 (M7/M20 hit) above the high
-        // Sell: Steps 1 & 2 above the high, Steps 3 & 4 (M7/M20 hit) below the low
-        const placeBelow = setup.isBull ? st.step <= 2 : st.step >= 3;
+        // Buy: Step 1 (Didi) below the low; Step 2 (opposite upper BB turned in) & Steps 3/4 above
+        // Sell: Step 1 (Didi) above the high; Step 2 (opposite lower BB turned in) & Steps 3/4 below
+        const placeBelow = setup.isBull ? st.step === 1 : st.step !== 1;
         projectedSteps.push({
           step: st.step,
           x: sx,
           y: sy,
           placeBelow,
         });
+      }
+
+      // Project Dashed Orange Didi Support/Resistance Ray from extreme candle -> right edge
+      let didiRay: ScreenDidiRay | null = null;
+      if (setup.signalBarTime && setup.signalPriceLevel !== null) {
+        const dy = series.priceToCoordinate(setup.signalPriceLevel);
+        if (dy !== null) {
+          const dxRaw = timeScale.timeToCoordinate(setup.signalBarTime as Time);
+          const xStart = dxRaw !== null ? Math.max(0, dxRaw) : 0;
+          const hasVisibleOrigin = dxRaw !== null && dxRaw >= 0;
+          const priceStr =
+            setup.signalPriceLevel >= 100
+              ? setup.signalPriceLevel.toFixed(2)
+              : setup.signalPriceLevel >= 1
+              ? setup.signalPriceLevel.toFixed(3)
+              : setup.signalPriceLevel.toFixed(5);
+          const breached = Boolean(setup.didiBreached);
+          didiRay = {
+            xStart,
+            y: dy,
+            hasVisibleOrigin,
+            label: breached ? `Didi ✕ ${priceStr}` : `Didi ${priceStr}`,
+            breached,
+          };
+        }
       }
 
       const bille1Y =
@@ -461,6 +546,7 @@ class ParabolicSARPaneView implements ISeriesPrimitivePaneView {
 
       this.screenOverlay = {
         steps: projectedSteps,
+        didiRay,
         isBull: setup.isBull,
         targetX,
         bille1Y,

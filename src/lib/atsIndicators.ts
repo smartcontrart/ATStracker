@@ -1088,26 +1088,16 @@ function populateSetup1234Signals(
 
     if (bestSignalBarIdx < 0 || chosenConfluences.length === 0) continue;
 
-    const signalBar = bars[bestSignalBarIdx];
     const bbArr = tfData.bollingerBands;
     const sma7Offset = bars.length - tfData.sma7.length;
 
     const tp1Sma7 = tfData.latestSMA7.value;
     const tp2Sma20 = tfData.latestSMA20.value;
 
-    // Build strictly chronological milestone sequence: [1], [1,2], [1,2,3], or [1,2,3,4]
-    // Every higher step ALWAYS keeps the earlier step markers visible on their own bars!
-    const steps: SetupStepMarker[] = [
-      {
-        step: 1,
-        time: signalBar.time,
-        price: isBullSetup ? signalBar.low : signalBar.high,
-      },
-    ];
-
-    // Step 2 (Phase 3): First bar at or after Step 1 where the opposite BB hooks inward
+    // Step 2 (Phase 3): First bar at or after bestSignalBarIdx where the opposite BB hooks inward
     // (cannot fire on a fresh live breakout bar still closing outside the outer band)
     let step2BarIdx = -1;
+    let step2BandPrice: number | null = null;
     for (let k = bestSignalBarIdx; k < bars.length; k++) {
       const bbKIdx = k - bbOffset;
       if (bbKIdx < 1 || bbKIdx >= bbArr.length) continue;
@@ -1121,13 +1111,71 @@ function populateSetup1234Signals(
         (isBullSetup ? bars[k].close < bbK.lower : bars[k].close > bbK.upper);
       if (oppositeHooked && !freshOutside) {
         step2BarIdx = k;
-        steps.push({
-          step: 2,
-          time: bars[k].time,
-          price: isBullSetup ? bars[k].low : bars[k].high,
-        });
+        // Place Step 2 right next to the opposite Bollinger Band that turned inward
+        step2BandPrice = isBullSetup ? bbK.upper : bbK.lower;
         break;
       }
+    }
+
+    // Anchor Didi / Step 1 to the true extreme candle (lowest low for Buy, highest high for Sell)
+    // across the Phase 2 exit window up through confirmation (so a lower next-day candle becomes Didi).
+    const didiSearchEnd =
+      step2BarIdx >= 0 ? step2BarIdx : bars.length - 1;
+    let didiBarIdx = bestSignalBarIdx;
+    for (let k = bestSignalBarIdx + 1; k <= didiSearchEnd; k++) {
+      if (isBullSetup) {
+        if (bars[k].low < bars[didiBarIdx].low) {
+          didiBarIdx = k;
+        }
+      } else {
+        if (bars[k].high > bars[didiBarIdx].high) {
+          didiBarIdx = k;
+        }
+      }
+    }
+
+    const signalBar = bars[didiBarIdx];
+    const didiPrice = isBullSetup ? signalBar.low : signalBar.high;
+
+    // Check if any bar AFTER confirmation breached the Didi extreme line (for visual invalidation cue)
+    let didiBreached = false;
+    if (step2BarIdx >= 0) {
+      for (let k = step2BarIdx + 1; k < bars.length; k++) {
+        if (isBullSetup ? bars[k].low < didiPrice : bars[k].high > didiPrice) {
+          didiBreached = true;
+          break;
+        }
+      }
+    }
+
+    // M20 at the time of the Didi extreme bar + percentage span from Didi to that M20
+    const didiSma20Idx = didiBarIdx - sma20Offset;
+    const didiM20Price =
+      didiSma20Idx >= 0 && didiSma20Idx < tfData.sma20.length
+        ? tfData.sma20[didiSma20Idx].value
+        : tp2Sma20;
+    const didiToM20Pct =
+      didiPrice > 0 && didiM20Price > 0
+        ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /
+          100
+        : null;
+
+    // Build strictly chronological milestone sequence: [1], [1,2], [1,2,3], or [1,2,3,4]
+    // Every higher step ALWAYS keeps the earlier step markers visible on their own bars!
+    const steps: SetupStepMarker[] = [
+      {
+        step: 1,
+        time: signalBar.time,
+        price: didiPrice,
+      },
+    ];
+
+    if (step2BarIdx >= 0 && step2BandPrice !== null) {
+      steps.push({
+        step: 2,
+        time: bars[step2BarIdx].time,
+        price: step2BandPrice,
+      });
     }
 
     const isConfirmed = step2BarIdx >= 0;
@@ -1139,7 +1187,7 @@ function populateSetup1234Signals(
     let step3BarIdx = -1;
 
     if (isConfirmed) {
-      const step3Start = Math.max(bestSignalBarIdx + 1, step2BarIdx);
+      const step3Start = Math.max(didiBarIdx + 1, step2BarIdx);
       for (let k = step3Start; k < bars.length; k++) {
         const s7Idx = k - sma7Offset;
         const m7AtK =
@@ -1161,13 +1209,13 @@ function populateSetup1234Signals(
         }
       }
       // If Step 1 & Step 2 occurred on the live bar itself, only mark Step 3 if live CLOSE reached M7
-      if (!tp1Hit && bestSignalBarIdx === bars.length - 1) {
+      if (!tp1Hit && didiBarIdx === bars.length - 1) {
         const closeHitM7 = isBullSetup
           ? signalBar.close >= tp1Sma7
           : signalBar.close <= tp1Sma7;
         if (closeHitM7) {
           tp1Hit = true;
-          step3BarIdx = bestSignalBarIdx;
+          step3BarIdx = didiBarIdx;
           steps.push({
             step: 3,
             time: signalBar.time,
@@ -1184,7 +1232,7 @@ function populateSetup1234Signals(
               ? tfData.sma20[s20Idx].value
               : tp2Sma20;
           const hitM20 =
-            k === bestSignalBarIdx
+            k === didiBarIdx
               ? isBullSetup
                 ? bars[k].close >= m20AtK
                 : bars[k].close <= m20AtK
@@ -1218,7 +1266,7 @@ function populateSetup1234Signals(
       steps,
       isBull: isBullSetup,
       signalBarTime: signalBar.time,
-      signalPriceLevel: isBullSetup ? signalBar.low : signalBar.high,
+      signalPriceLevel: didiPrice,
       confluenceText: Array.from(new Set(chosenConfluences))
         .slice(0, 5)
         .join(', '),
@@ -1226,6 +1274,9 @@ function populateSetup1234Signals(
       tp2Sma20,
       tp1Hit,
       tp2Hit,
+      didiM20Price,
+      didiToM20Pct,
+      didiBreached,
     };
   }
 }

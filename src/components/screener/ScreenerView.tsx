@@ -52,7 +52,7 @@ import {
 } from '@/lib/atsScreener';
 import { decodeCompactSnapshot } from '@/lib/snapshotCodec';
 import { refreshLiveQuotesForCategory } from '@/lib/liveQuoteRescore';
-import { cn, formatPrice } from '@/lib/utils';
+import { cn, computeDidiToM20Metrics, formatPrice } from '@/lib/utils';
 import {
   type DirectionFilter,
   type StepNumber,
@@ -76,6 +76,7 @@ const CATEGORY_PLACEHOLDERS: Record<AssetCategory, string> = {
   stocks: 'Add custom Stonk/ETF (e.g., SNOW, ARM, SU.PA)...',
   crypto: 'Add custom Shitcoin (e.g., HYPE, TAO, PEPE)...',
   forex: 'Add custom Fiat pair (e.g., DXY, EURPLN, USDNOK)...',
+  commodities: 'Add Commodity Future/ETF (e.g., GC=F, CL=F, GLD, COPX)...',
 };
 
 const BATCH_SIZE = 25;
@@ -1834,32 +1835,72 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         </div>
                       </TableCell>
 
-                      {/* 4. Risk to Didi (%) Column */}
+                      {/* 4. Risk to Didi (%) + Didi -> M20 Column */}
                       <TableCell className="align-top">
-                        <div className="space-y-1 font-mono text-xs min-w-[135px]">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={cn(
-                                'text-sm font-black',
-                                row.atsState === 'INVALIDATED'
-                                  ? 'text-rose-700 dark:text-rose-400 line-through'
-                                  : row.RiskToDidi <= 0.75
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : row.RiskToDidi <= 1.75
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-slate-700 dark:text-zinc-300'
+                        {(() => {
+                          const didiM20 = computeDidiToM20Metrics({
+                            livePrice: row.livePrice,
+                            didiPrice: row.didiPrice,
+                            didiM20Price: row.didiM20Price,
+                            didiToM20Pct: row.didiToM20Pct,
+                            setupSide: row.setupSide,
+                          });
+                          return (
+                            <div className="space-y-1 font-mono text-xs min-w-[148px]">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={cn(
+                                    'text-sm font-black',
+                                    row.atsState === 'INVALIDATED'
+                                      ? 'text-rose-700 dark:text-rose-400 line-through'
+                                      : row.RiskToDidi <= 0.75
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : row.RiskToDidi <= 1.75
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-slate-700 dark:text-zinc-300'
+                                  )}
+                                >
+                                  {row.RiskToDidi.toFixed(2)}%
+                                </span>
+                                {didiM20?.rrToM20 !== null &&
+                                  didiM20?.rrToM20 !== undefined && (
+                                    <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                      {didiM20.rrToM20 >= 9.9
+                                        ? '>9.9R'
+                                        : `${didiM20.rrToM20.toFixed(1)}R`}
+                                    </span>
+                                  )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-zinc-500">
+                                Didi:{' '}
+                                <span className="font-semibold text-slate-800 dark:text-zinc-200">
+                                  {formatPrice(row.didiPrice, row.category)}
+                                </span>
+                              </div>
+                              {didiM20 && (
+                                <div className="space-y-0.5 pt-0.5">
+                                  <div className="text-[10px] text-slate-500 dark:text-zinc-400">
+                                    Didi→M20:{' '}
+                                    <span className="font-bold text-sky-700 dark:text-cyan-400">
+                                      {didiM20.didiToM20Pct.toFixed(1)}%
+                                    </span>
+                                  </div>
+                                  <div
+                                    className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800"
+                                    title={`Price position between Didi (0%) and M20 (100%): ${didiM20.progressPct.toFixed(0)}%`}
+                                  >
+                                    <div
+                                      className="h-full rounded-full bg-gradient-to-r from-amber-500 via-emerald-500 to-sky-500"
+                                      style={{
+                                        width: `${Math.max(4, didiM20.progressPct)}%`,
+                                      }}
+                                    />
+                                  </div>
+                                </div>
                               )}
-                            >
-                              {row.RiskToDidi.toFixed(2)}%
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-500">
-                            Didi:{' '}
-                            <span className="font-semibold text-slate-800 dark:text-zinc-200">
-                              {formatPrice(row.didiPrice, row.category)}
-                            </span>
-                          </div>
-                        </div>
+                            </div>
+                          );
+                        })()}
                       </TableCell>
 
                       {/* 5. Unbroken MTF Horizons */}
@@ -2021,6 +2062,16 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     <strong className="text-amber-700 dark:text-amber-300">
                                       {row.RiskToDidi.toFixed(2)}%
                                     </strong>
+                                    {typeof row.didiToM20Pct === 'number' &&
+                                      row.didiToM20Pct > 0 && (
+                                        <>
+                                          {' '}
+                                          · Didi→M20:{' '}
+                                          <strong className="text-sky-700 dark:text-cyan-400">
+                                            {row.didiToM20Pct.toFixed(2)}%
+                                          </strong>
+                                        </>
+                                      )}
                                   </span>
                                 </h4>
                                 <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-300 list-disc pl-5">

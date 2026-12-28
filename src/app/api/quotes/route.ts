@@ -6,7 +6,12 @@ import type { AssetCategory } from '@/types/ats';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-const VALID_CATEGORIES = new Set<AssetCategory>(['stocks', 'crypto', 'forex']);
+const VALID_CATEGORIES = new Set<AssetCategory>([
+  'stocks',
+  'crypto',
+  'forex',
+  'commodities',
+]);
 const YAHOO_BATCH_SIZE = 150;
 const YAHOO_CONCURRENCY = 6;
 const BINANCE_BATCH_SIZE = 100;
@@ -84,7 +89,7 @@ async function fetchCryptoBatchQuotes(
 
 async function fetchYahooBatchQuotes(
   symbols: string[],
-  category: 'stocks' | 'forex'
+  category: 'stocks' | 'forex' | 'commodities'
 ): Promise<Record<string, QuoteTuple>> {
   const quotes: Record<string, QuoteTuple> = {};
   const queryToOriginals = new Map<string, string[]>();

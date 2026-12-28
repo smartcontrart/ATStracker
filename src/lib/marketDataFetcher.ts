@@ -1,4 +1,8 @@
 import YahooFinance from 'yahoo-finance2';
+import {
+  COMMODITY_DISPLAY_NAMES,
+  getCommodityDisplayLabel,
+} from './assetUniverses.ts';
 import { computeAllTimeframesATS } from './atsIndicators.ts';
 import { evaluateATSScreener } from './atsScreener.ts';
 import { resampleAllTimeframes, sanitizeDailyBars } from './dataResampler.ts';
@@ -91,6 +95,18 @@ export function normalizeTickerForCategory(
     };
   }
 
+  if (category === 'commodities') {
+    const querySymbol = cleaned.replace(/^([A-Z0-9]+)\.([AB])$/, '$1-$2');
+    const displaySymbol = querySymbol.endsWith('=F')
+      ? getCommodityDisplayLabel(querySymbol)
+      : querySymbol;
+    return {
+      querySymbol,
+      displaySymbol,
+      baseCoin: querySymbol,
+    };
+  }
+
   // Preserve international exchange suffixes (.PA, .DE, .AS, .L, .TO, .HK, .SW, etc.)
   // Only convert US share-class dots (e.g. BRK.B -> BRK-B, BF.A -> BF-A)
   const stockSym = cleaned.replace(/^([A-Z0-9]+)\.([AB])$/, '$1-$2');
@@ -103,7 +119,7 @@ export function normalizeTickerForCategory(
 
 async function fetchYahooFinanceSeries(
   rawSymbol: string,
-  category: 'stocks' | 'forex',
+  category: 'stocks' | 'forex' | 'commodities',
   fastScan: boolean
 ): Promise<RawMarketSeries> {
   const { querySymbol, displaySymbol } = normalizeTickerForCategory(
@@ -215,6 +231,7 @@ async function fetchYahooFinanceSeries(
     : computedChangePct;
 
   const name =
+    (category === 'commodities' && COMMODITY_DISPLAY_NAMES[querySymbol]) ||
     (typeof chartResult.meta?.shortName === 'string' &&
       chartResult.meta.shortName) ||
     (typeof chartResult.meta?.longName === 'string' &&

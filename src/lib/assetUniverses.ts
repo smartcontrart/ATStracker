@@ -272,6 +272,94 @@ export const TOP_50_FOREX_TICKERS: string[] = [
   'AUDNZD=X',
 ];
 
+/**
+ * Human-readable names for Commodity Futures (Yahoo Finance =F) & Commodity ETFs.
+ */
+export const COMMODITY_DISPLAY_NAMES: Record<string, string> = {
+  // Precious & Industrial Metals Futures
+  'GC=F': 'Gold',
+  'SI=F': 'Silver',
+  'HG=F': 'Copper',
+  'PL=F': 'Platinum',
+  'PA=F': 'Palladium',
+  // Energy Futures
+  'CL=F': 'WTI Crude Oil',
+  'BZ=F': 'Brent Crude Oil',
+  'NG=F': 'Natural Gas',
+  'RB=F': 'RBOB Gasoline',
+  'HO=F': 'Heating Oil',
+  // Grains & Oilseeds Futures
+  'ZC=F': 'Corn',
+  'ZW=F': 'Wheat',
+  'ZS=F': 'Soybeans',
+  'ZM=F': 'Soybean Meal',
+  'ZL=F': 'Soybean Oil',
+  'ZO=F': 'Oats',
+  // Softs & Livestock Futures
+  'KC=F': 'Coffee',
+  'CC=F': 'Cocoa',
+  'SB=F': 'Sugar #11',
+  'CT=F': 'Cotton',
+  'OJ=F': 'Orange Juice',
+  'LE=F': 'Live Cattle',
+  'HE=F': 'Lean Hogs',
+  'GF=F': 'Feeder Cattle',
+  'LBR=F': 'Lumber',
+  // Commodity ETFs
+  GLD: 'SPDR Gold Shares',
+  SLV: 'iShares Silver Trust',
+  PPLT: 'abrdn Physical Platinum',
+  PALL: 'abrdn Physical Palladium',
+  CPER: 'US Copper Index Fund',
+  COPX: 'Global X Copper Miners',
+  GDX: 'VanEck Gold Miners',
+  GDXJ: 'VanEck Junior Gold Miners',
+  SIL: 'Global X Silver Miners',
+  USO: 'US Oil Fund (WTI)',
+  BNO: 'US Brent Oil Fund',
+  UNG: 'US Natural Gas Fund',
+  UGA: 'US Gasoline Fund',
+  DBO: 'Invesco DB Oil Fund',
+  DBC: 'Invesco DB Commodity Index',
+  PDBC: 'Invesco Optimum Yield Commodities',
+  GSG: 'iShares S&P GSCI Commodity',
+  DBA: 'Invesco DB Agriculture',
+  CORN: 'Teucrium Corn Fund',
+  WEAT: 'Teucrium Wheat Fund',
+  SOYB: 'Teucrium Soybean Fund',
+  CANE: 'Teucrium Sugar Fund',
+  URA: 'Global X Uranium ETF',
+  URNM: 'Sprott Uranium Miners',
+  LIT: 'Global X Lithium & Battery',
+  REMX: 'VanEck Rare Earth / Strategic Metals',
+  WOOD: 'iShares Global Timber & Forestry',
+};
+
+export const COMMODITY_FUTURES_TICKERS: string[] = [
+  'GC=F', 'SI=F', 'HG=F', 'PL=F', 'PA=F',
+  'CL=F', 'BZ=F', 'NG=F', 'RB=F', 'HO=F',
+  'ZC=F', 'ZW=F', 'ZS=F', 'ZM=F', 'ZL=F', 'ZO=F',
+  'KC=F', 'CC=F', 'SB=F', 'CT=F', 'OJ=F',
+  'LE=F', 'HE=F', 'GF=F', 'LBR=F',
+];
+
+export const COMMODITY_ETF_TICKERS: string[] = [
+  'GLD', 'SLV', 'PPLT', 'PALL', 'CPER', 'COPX', 'GDX', 'GDXJ', 'SIL',
+  'USO', 'BNO', 'UNG', 'UGA', 'DBO', 'DBC', 'PDBC', 'GSG',
+  'DBA', 'CORN', 'WEAT', 'SOYB', 'CANE',
+  'URA', 'URNM', 'LIT', 'REMX', 'WOOD',
+];
+
+export const ALL_COMMODITY_TICKERS: string[] = Array.from(
+  new Set([...COMMODITY_FUTURES_TICKERS, ...COMMODITY_ETF_TICKERS])
+);
+
+export function getCommodityDisplayLabel(symbol: string): string {
+  const clean = symbol.trim().toUpperCase();
+  const human = COMMODITY_DISPLAY_NAMES[clean];
+  return human ? `${human} (${clean})` : clean;
+}
+
 export interface UniversePresetOption {
   id: string;
   label: string;
@@ -367,6 +455,36 @@ export const UNIVERSE_PRESETS: Record<AssetCategory, UniversePresetOption[]> = {
       id: 'custom',
       label: 'Ma Watchlist',
       description: 'Watchlist FX personnalisée',
+      tickers: null,
+      group: 'core',
+    },
+  ],
+  commodities: [
+    {
+      id: 'all_commodities',
+      label: `All Commodities (${ALL_COMMODITY_TICKERS.length})`,
+      description: 'Futures continus (Gold, Silver, Oil, Gas, Grains, Softs) + ETFs matières premières',
+      tickers: ALL_COMMODITY_TICKERS,
+      group: 'core',
+    },
+    {
+      id: 'futures',
+      label: `Futures (${COMMODITY_FUTURES_TICKERS.length})`,
+      description: 'Contrats futures continus Yahoo Finance (=F)',
+      tickers: COMMODITY_FUTURES_TICKERS,
+      group: 'core',
+    },
+    {
+      id: 'etfs',
+      label: `Commodity ETFs (${COMMODITY_ETF_TICKERS.length})`,
+      description: 'ETFs matières premières & mineurs (GLD, SLV, USO, UNG, COPX, URA...)',
+      tickers: COMMODITY_ETF_TICKERS,
+      group: 'core',
+    },
+    {
+      id: 'custom',
+      label: 'Ma Watchlist',
+      description: 'Watchlist matières premières personnalisée',
       tickers: null,
       group: 'core',
     },

@@ -65,7 +65,8 @@ function filterSnapshotForPreset(
   if (
     presetId === 'all_combined' ||
     presetId === 'top100' ||
-    presetId === 'top50'
+    presetId === 'top50' ||
+    presetId === 'all_commodities'
   ) {
     return sortScreenerRows(snapshot.results);
   }
@@ -106,6 +107,10 @@ export const DEFAULT_WATCHLISTS: Record<AssetCategory, string[]> = {
   forex: [
     'DX-Y.NYB', 'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'AUDUSD=X',
     'USDCAD=X', 'USDCHF=X', 'NZDUSD=X', 'USDMXN=X', 'EURJPY=X',
+  ],
+  commodities: [
+    'GC=F', 'SI=F', 'CL=F', 'BZ=F', 'NG=F', 'HG=F',
+    'ZC=F', 'ZW=F', 'GLD', 'SLV', 'USO', 'COPX',
   ],
 };
 
@@ -228,6 +233,7 @@ export const useATSStore = create<ATSStoreState>()(
         stocks: 'all_combined',
         crypto: 'top100',
         forex: 'top50',
+        commodities: 'all_commodities',
       },
       activeView: 'screener',
       activeCategory: 'stocks',
@@ -257,51 +263,61 @@ export const useATSStore = create<ATSStoreState>()(
         stocks: [],
         crypto: [],
         forex: [],
+        commodities: [],
       },
       screenerLoading: {
         stocks: false,
         crypto: false,
         forex: false,
+        commodities: false,
       },
       liveQuotesLoading: {
         stocks: false,
         crypto: false,
         forex: false,
+        commodities: false,
       },
       lastLiveQuotedAt: {
         stocks: null,
         crypto: null,
         forex: null,
+        commodities: null,
       },
       scanProgress: {
         stocks: { completed: 0, total: 0 },
         crypto: { completed: 0, total: 0 },
         forex: { completed: 0, total: 0 },
+        commodities: { completed: 0, total: 0 },
       },
       screenerErrors: {
         stocks: null,
         crypto: null,
         forex: null,
+        commodities: null,
       },
       lastScannedAt: {
         stocks: null,
         crypto: null,
         forex: null,
+        commodities: null,
       },
       snapshotCache: {
         stocks: null,
         crypto: null,
         forex: null,
+        commodities: null,
       },
       dataSource: {
         stocks: null,
         crypto: null,
         forex: null,
+        commodities: null,
       },
       snapshotChecked: {
         stocks: false,
         crypto: false,
         forex: false,
+        commodities: false,
       },
 
       getActiveSymbolsForCategory: (category) => {
@@ -312,7 +328,8 @@ export const useATSStore = create<ATSStoreState>()(
           if (
             presetId === 'all_combined' ||
             presetId === 'top100' ||
-            presetId === 'top50'
+            presetId === 'top50' ||
+            presetId === 'all_commodities'
           ) {
             return snap.results.map((r) => r.symbol);
           }
@@ -810,6 +827,25 @@ export const useATSStore = create<ATSStoreState>()(
         selectedAsset: state.selectedAsset,
         uiPreferences: state.uiPreferences,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<ATSStoreState>;
+        return {
+          ...currentState,
+          ...persisted,
+          watchlists: {
+            ...currentState.watchlists,
+            ...(persisted.watchlists ?? {}),
+          },
+          universePreset: {
+            ...currentState.universePreset,
+            ...(persisted.universePreset ?? {}),
+          },
+          uiPreferences: {
+            ...currentState.uiPreferences,
+            ...(persisted.uiPreferences ?? {}),
+          },
+        };
+      },
     }
   )
 );

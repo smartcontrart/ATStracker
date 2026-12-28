@@ -79,6 +79,22 @@ const QUICK_SUGGESTIONS: AssetSearchItem[] = [
     exchange: 'FX Spot',
     typeLabel: 'Fiat Pair',
   },
+  {
+    symbol: 'GC=F',
+    displaySymbol: 'Gold (GC=F)',
+    name: 'Gold Continuous Futures',
+    category: 'commodities',
+    exchange: 'COMEX Futures',
+    typeLabel: 'Commodity Future',
+  },
+  {
+    symbol: 'CL=F',
+    displaySymbol: 'WTI Crude Oil (CL=F)',
+    name: 'WTI Crude Oil Futures',
+    category: 'commodities',
+    exchange: 'NYMEX Futures',
+    typeLabel: 'Commodity Future',
+  },
 ];
 
 export const GlobalAssetLookup: React.FC<GlobalAssetLookupProps> = ({
@@ -356,6 +372,7 @@ export const GlobalAssetLookup: React.FC<GlobalAssetLookupProps> = ({
                       { id: 'stocks', label: 'Stonks & ETFs' },
                       { id: 'crypto', label: 'Shitcoins' },
                       { id: 'forex', label: 'Fiat Pairs' },
+                      { id: 'commodities', label: '🤘 Rocks & Barrels' },
                     ] as Array<{ id: CategoryTab; label: string }>
                   ).map((tab) => (
                     <button
@@ -439,6 +456,10 @@ export const GlobalAssetLookup: React.FC<GlobalAssetLookupProps> = ({
                               {inspectedPayload.screener.ClusterDensityCount}L •
                               Didi{' '}
                               {inspectedPayload.screener.RiskToDidi.toFixed(2)}%
+                              {typeof inspectedPayload.screener.didiToM20Pct ===
+                                'number' &&
+                                inspectedPayload.screener.didiToM20Pct > 0 &&
+                                ` • Didi→M20 ${inspectedPayload.screener.didiToM20Pct.toFixed(1)}%`}
                             </Badge>
                           </div>
                           <p className="mt-1 text-xs text-slate-700 dark:text-zinc-300">
@@ -714,6 +735,19 @@ export const GlobalAssetLookup: React.FC<GlobalAssetLookupProps> = ({
                         }
                       >
                         Quick Check as Fiat Pair
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs font-mono"
+                        onClick={() =>
+                          void handleQuickInspect(
+                            query.trim().toUpperCase(),
+                            'commodities'
+                          )
+                        }
+                      >
+                        Quick Check as 🤘 Commodity
                       </Button>
                     </div>
                   </div>

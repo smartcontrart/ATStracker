@@ -8,7 +8,12 @@ import type { AssetCategory } from '@/types/ats';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-const VALID_CATEGORIES = new Set<AssetCategory>(['stocks', 'crypto', 'forex']);
+const VALID_CATEGORIES = new Set<AssetCategory>([
+  'stocks',
+  'crypto',
+  'forex',
+  'commodities',
+]);
 
 interface GitTreeEntry {
   path: string;
