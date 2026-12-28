@@ -910,12 +910,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                           {
                             label: 'Timeframes',
                             val: payload.screener.scoreBreakdown.timeframePts,
-                            max: 25,
+                            max: 40,
                           },
                           {
                             label: 'HTF S/R Count',
                             val: payload.screener.scoreBreakdown.srCountPts,
-                            max: 25,
+                            max: 20,
                           },
                           {
                             label: `S/R Closeness (${(
@@ -925,12 +925,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             val:
                               payload.screener.scoreBreakdown.srClosenessPts ??
                               0,
-                            max: 20,
+                            max: 16,
                           },
                           {
                             label: 'Didi Earliness',
                             val: payload.screener.scoreBreakdown.earlinessPts,
-                            max: 15,
+                            max: 12,
                           },
                           {
                             label: `BB Div (${
@@ -941,7 +941,7 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                               0
                             )}%)`,
                             val: payload.screener.scoreBreakdown.bbDivergencePts,
-                            max: 15,
+                            max: 12,
                           },
                         ] as Array<{ label: string; val: number; max: number }>
                       ).map((item) => {

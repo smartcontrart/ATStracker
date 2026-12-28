@@ -46,6 +46,7 @@ import {
 } from '@/lib/assetUniverses';
 import {
   compareScreenerResults,
+  getRowStepNumbers,
   getSetupStepNumber,
   isAnyStepState,
   type ScreenerSortKey,
@@ -538,9 +539,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     if (activeCategory !== 'stocks') return counts;
     for (const r of rows) {
       if (!matchesIndexFilter(r) || !matchesTimeframeFilter(r)) continue;
-      const step = getSetupStepNumber(r.atsState);
-      if (step === null) continue;
-      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+      const steps = getRowStepNumbers(r);
+      if (steps.length === 0) continue;
+      if (
+        activeStepFilters.length > 0 &&
+        !steps.some((s) => activeStepFilters.includes(s))
+      ) {
         continue;
       }
       const sec = getStockSector(r.symbol, r.sector);
@@ -555,7 +559,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     rows,
   ]);
 
-  // Step 1 / 2 / 3 / 4 counts respecting Index + Sector + Timeframe filters
+  // Step 1 / 2 / 3 / 4 counts respecting Index + Sector + Timeframe filters (any TF with that step)
   const stepCounts = useMemo(() => {
     const counts = { s1: 0, s2: 0, s3: 0, s4: 0 };
     for (const r of rows) {
@@ -566,11 +570,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       ) {
         continue;
       }
-      const step = getSetupStepNumber(r.atsState);
-      if (step === 1) counts.s1++;
-      else if (step === 2) counts.s2++;
-      else if (step === 3) counts.s3++;
-      else if (step === 4) counts.s4++;
+      const steps = getRowStepNumbers(r);
+      if (steps.includes(1)) counts.s1++;
+      if (steps.includes(2)) counts.s2++;
+      if (steps.includes(3)) counts.s3++;
+      if (steps.includes(4)) counts.s4++;
     }
     return counts;
   }, [matchesIndexFilter, matchesSectorFilter, matchesTimeframeFilter, rows]);
@@ -592,9 +596,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     };
     for (const r of rows) {
       if (!matchesIndexFilter(r) || !matchesSectorFilter(r)) continue;
-      const step = getSetupStepNumber(r.atsState);
-      if (step === null) continue;
-      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+      const steps = getRowStepNumbers(r);
+      if (steps.length === 0) continue;
+      if (
+        activeStepFilters.length > 0 &&
+        !steps.some((s) => activeStepFilters.includes(s))
+      ) {
         continue;
       }
       if (timeframeScope === 'TRIGGER') {
@@ -626,9 +633,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       ) {
         continue;
       }
-      const step = getSetupStepNumber(r.atsState);
-      if (step === null) continue;
-      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
+      const steps = getRowStepNumbers(r);
+      if (steps.length === 0) continue;
+      if (
+        activeStepFilters.length > 0 &&
+        !steps.some((s) => activeStepFilters.includes(s))
+      ) {
         continue;
       }
       if (r.setupSide === 'BUY') buy++;
@@ -656,8 +666,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       if (!matchesTimeframeFilter(r)) return false;
 
       if (activeStepFilters.length > 0) {
-        const step = getSetupStepNumber(r.atsState);
-        if (step === null || !activeStepFilters.includes(step)) {
+        const steps = getRowStepNumbers(r);
+        if (!steps.some((s) => activeStepFilters.includes(s))) {
           return false;
         }
       }
@@ -1695,7 +1705,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             {isActive && (
                               <span
-                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/25 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/25 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/20 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/15 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/15`}
+                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/40 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/20 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/16 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/12 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/12`}
                                 className={cn(
                                   'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-black',
                                   row.setupConfidenceScore >= 75

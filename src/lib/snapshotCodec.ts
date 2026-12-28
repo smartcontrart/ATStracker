@@ -93,6 +93,8 @@ export interface CompactSnapshotWireRow {
   dm?: number;
   /** didiToM20Pct (|M20 - Didi| / Didi * 100) */
   d2?: number;
+  /** Per-timeframe active Setup 1-2-3-4 step numbers in ALL_TIMEFRAMES order (0 = none) */
+  ts?: [number, number, number, number, number, number];
   /** check1Phase2Diverging */
   p2?: 1;
   /** activeWallLabel (active rows only) */
@@ -216,6 +218,14 @@ export function encodeCompactSnapshot(input: {
     ) {
       wire.d2 = round2(r.didiToM20Pct);
     }
+    if (r.timeframeSteps) {
+      const tsTuple = ALL_TIMEFRAMES.map(
+        (tf) => r.timeframeSteps?.[tf] ?? 0
+      ) as [number, number, number, number, number, number];
+      if (tsTuple.some((v) => v > 0)) {
+        wire.ts = tsTuple;
+      }
+    }
 
     if (r.displaySymbol && r.displaySymbol !== r.symbol) {
       wire.ds = r.displaySymbol;
@@ -318,7 +328,7 @@ function buildCompactReasoningBullets(params: {
       setupSide === 'SELL' ? 'Upper' : 'Lower'
     } Bollinger Band on the ${bbExitTimeframe} timeframe.`,
     `Higher-Timeframe ${srType} (${matchedHtfLevels.length} matched > ${bbExitTimeframe}): ${lvlSummary}.`,
-    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/25 · S/R ${scoreBreakdown.srCountPts}/25 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/20 · Didi ${scoreBreakdown.earlinessPts}/15 · BB Div ${scoreBreakdown.bbDivergencePts}/15).`,
+    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/40 · S/R ${scoreBreakdown.srCountPts}/20 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/16 · Didi ${scoreBreakdown.earlinessPts}/12 · BB Div ${scoreBreakdown.bbDivergencePts}/12).`,
     `Didi Stop-Loss: ${didiPrice} (${riskToDidi.toFixed(2)}% Risk to Didi).`,
   ];
 }
@@ -450,6 +460,18 @@ export function decodeCompactSnapshot(
       livePrice: w.p,
       change24hPct: w.c,
       atsState,
+      timeframeSteps: w.ts
+        ? ALL_TIMEFRAMES.reduce<Partial<Record<Timeframe, 1 | 2 | 3 | 4>>>(
+            (acc, tf, i) => {
+              const v = w.ts![i];
+              if (v === 1 || v === 2 || v === 3 || v === 4) {
+                acc[tf] = v;
+              }
+              return acc;
+            },
+            {}
+          )
+        : undefined,
       setupSide,
       bbExitTimeframe,
       highestHtfTimeframe,
