@@ -261,17 +261,17 @@ export interface MatchedHTFLevel {
 }
 
 export interface SetupScoreBreakdown {
-  /** Pillar 1 (0-40): BB-exit Trigger TF + Highest S/R TF */
+  /** Pillar 1 (0-25): BB-exit Trigger TF + Highest S/R TF */
   timeframePts: number;
-  /** Pillar 2 (0-20): Number of HTF Supports/Resistances + Multi-HTF breadth */
+  /** Pillar 2 (0-25): Number of HTF Supports/Resistances + Multi-HTF breadth */
   srCountPts: number;
-  /** Pillar 3 (0-16): Directional closeness to matched HTF Supports (below) / Resistances (above) */
+  /** Pillar 3 (0-20): Directional closeness to matched HTF Supports (below) / Resistances (above) */
   srClosenessPts?: number;
   /** Closest matched HTF Support/Resistance distance % from live price */
   nearestSrDistPct?: number;
-  /** Pillar 4 (0-12): Earliness / proximity to Didi stop-loss */
+  /** Pillar 4 (0-15): Earliness / proximity to Didi stop-loss */
   earlinessPts: number;
-  /** Pillar 5 (0-12): Bollinger Band divergence strength on the trigger TF */
+  /** Pillar 5 (0-15): Bollinger Band divergence strength on the trigger TF */
   bbDivergencePts: number;
   /** Relative bandwidth expansion % on the trigger TF */
   bbExpansionPct: number;

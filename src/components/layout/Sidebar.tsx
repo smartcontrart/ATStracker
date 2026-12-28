@@ -24,7 +24,6 @@ import {
 } from '@/lib/assetUniverses';
 import {
   compareScreenerResults,
-  getRowStepNumbers,
   getSetupStepNumber,
   isAnyStepState,
 } from '@/lib/atsScreener';
@@ -201,12 +200,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     let bear = 0;
     for (const r of screenerResults[activeCategory]) {
       if (!matchesIndexAndSector(r) || !matchesTimeframe(r)) continue;
-      const steps = getRowStepNumbers(r);
-      if (steps.length === 0) continue;
-      if (
-        activeStepFilters.length > 0 &&
-        !steps.some((s) => activeStepFilters.includes(s))
-      ) {
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
         continue;
       }
       if (r.setupSide === 'BUY' || r.direction === 'LONG') bull++;
@@ -234,11 +230,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ) {
         continue;
       }
-      const steps = getRowStepNumbers(r);
-      if (steps.includes(1)) s1++;
-      if (steps.includes(2)) s2++;
-      if (steps.includes(3)) s3++;
-      if (steps.includes(4)) s4++;
+      const step = getSetupStepNumber(r.atsState);
+      if (step === 1) s1++;
+      else if (step === 2) s2++;
+      else if (step === 3) s3++;
+      else if (step === 4) s4++;
     }
     return { s1, s2, s3, s4 };
   }, [
@@ -260,12 +256,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
     for (const r of screenerResults[activeCategory]) {
       if (!matchesIndexAndSector(r) || !matchesDirection(r)) continue;
-      const steps = getRowStepNumbers(r);
-      if (steps.length === 0) continue;
-      if (
-        activeStepFilters.length > 0 &&
-        !steps.some((s) => activeStepFilters.includes(s))
-      ) {
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
         continue;
       }
       if (timeframeScope === 'TRIGGER') {
@@ -300,12 +293,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ? snapshotCache.stocks.results
         : screenerResults.stocks;
     for (const r of stockPool) {
-      const steps = getRowStepNumbers(r);
-      if (steps.length === 0) continue;
-      if (
-        activeStepFilters.length > 0 &&
-        !steps.some((s) => activeStepFilters.includes(s))
-      ) {
+      const step = getSetupStepNumber(r.atsState);
+      if (step === null) continue;
+      if (activeStepFilters.length > 0 && !activeStepFilters.includes(step)) {
         continue;
       }
       if (!matchesTimeframe(r) || !matchesDirection(r)) continue;
@@ -377,8 +367,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         if (!matchesTimeframe(r)) return false;
         if (!matchesDirection(r)) return false;
         if (activeStepFilters.length > 0) {
-          const steps = getRowStepNumbers(r);
-          if (!steps.some((s) => activeStepFilters.includes(s))) return false;
+          const step = getSetupStepNumber(r.atsState);
+          if (step === null || !activeStepFilters.includes(step)) return false;
         }
         return true;
       });

@@ -328,7 +328,7 @@ function buildCompactReasoningBullets(params: {
       setupSide === 'SELL' ? 'Upper' : 'Lower'
     } Bollinger Band on the ${bbExitTimeframe} timeframe.`,
     `Higher-Timeframe ${srType} (${matchedHtfLevels.length} matched > ${bbExitTimeframe}): ${lvlSummary}.`,
-    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/40 · S/R ${scoreBreakdown.srCountPts}/20 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/16 · Didi ${scoreBreakdown.earlinessPts}/12 · BB Div ${scoreBreakdown.bbDivergencePts}/12).`,
+    `Conviction Score: ${setupConfidenceScore}/100 (TF ${scoreBreakdown.timeframePts}/25 · S/R ${scoreBreakdown.srCountPts}/25 · Closeness ${scoreBreakdown.srClosenessPts ?? 0}/20 · Didi ${scoreBreakdown.earlinessPts}/15 · BB Div ${scoreBreakdown.bbDivergencePts}/15).`,
     `Didi Stop-Loss: ${didiPrice} (${riskToDidi.toFixed(2)}% Risk to Didi).`,
   ];
 }
