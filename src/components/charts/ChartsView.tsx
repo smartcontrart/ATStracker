@@ -724,19 +724,13 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                       ? payload.screener.effectiveTargetTP1?.price ?? null
                       : null);
 
-                  const m20Price = isPrimary
-                    ? payload.screener.didiM20Price ??
-                      execSetup?.didiM20Price ??
-                      execTfData?.latestSMA20?.value ??
-                      payload.screener.macroTargetTP2?.price ??
-                      null
-                    : execSetup?.didiM20Price ??
-                      execTfData?.latestSMA20?.value ??
-                      null;
-
-                  const m20OverridePct = isPrimary
-                    ? payload.screener.didiToM20Pct
-                    : execSetup?.didiToM20Pct ?? null;
+                  const m20Price =
+                    execTfData?.latestSMA20?.value ??
+                    (isPrimary
+                      ? payload.screener.didiM20Price ??
+                        payload.screener.macroTargetTP2?.price ??
+                        null
+                      : execSetup?.didiM20Price ?? null);
 
                   const targetBars = [
                     {
@@ -769,7 +763,6 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                               livePrice: payload.livePrice,
                               didiPrice: execDidiPrice,
                               didiM20Price: m20Price,
-                              didiToM20Pct: m20OverridePct,
                               setupSide: execSide,
                             })
                           : null,

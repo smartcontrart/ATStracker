@@ -1206,12 +1206,8 @@ function populateSetup1234Signals(
       }
     }
 
-    // M20 at the time of the Didi extreme bar + percentage span from Didi to that M20
-    const didiSma20Idx = didiBarIdx - sma20Offset;
-    const didiM20Price =
-      didiSma20Idx >= 0 && didiSma20Idx < tfData.sma20.length
-        ? tfData.sma20[didiSma20Idx].value
-        : tp2Sma20;
+    // Current M20 on this timeframe + percentage span from Didi to current M20 (consistent with M7)
+    const didiM20Price = tp2Sma20;
     const didiToM20Pct =
       didiPrice > 0 && didiM20Price > 0
         ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /

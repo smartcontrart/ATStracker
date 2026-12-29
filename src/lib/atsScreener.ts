@@ -914,13 +914,12 @@ export function detectAtsSetup(assetData: {
       state,
     });
 
-    const didiM20Price = setup.didiM20Price ?? tfData.latestSMA20?.value ?? null;
+    const didiM20Price = tfData.latestSMA20?.value ?? setup.didiM20Price ?? null;
     const didiToM20Pct =
-      setup.didiToM20Pct ??
-      (didiPrice > 0 && didiM20Price !== null && didiM20Price > 0
+      didiPrice > 0 && didiM20Price !== null && didiM20Price > 0
         ? Math.round((Math.abs(didiM20Price - didiPrice) / didiPrice) * 10000) /
           100
-        : null);
+        : null;
 
     if (
       !bestMatch ||
