@@ -591,6 +591,56 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
+      {/* Always-Visible Mobile Stocks Index Filter (ALL / S&P 500 / STOXX / R2000) */}
+      {activeCategory === 'stocks' && (
+        <div className="lg:hidden grid grid-cols-4 gap-1 border-t border-slate-200 bg-slate-50/70 px-3 py-1.5 font-mono dark:border-zinc-800/90 dark:bg-[#080a10]">
+          <button
+            type="button"
+            onClick={() => clearIndexFilters()}
+            className={cn(
+              'rounded px-1.5 py-1 text-[10px] font-bold transition-colors border',
+              activeIndexFilters.length === 0
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-black'
+                : 'border-slate-200 bg-white text-slate-600 hover:text-slate-950 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400'
+            )}
+          >
+            ALL
+          </button>
+          {(
+            [
+              { id: 'sp500', label: 'S&P 500', title: 'S&P 500' },
+              { id: 'stoxx600', label: 'STOXX', title: 'STOXX Europe 600' },
+              { id: 'russell2000', label: 'R2000', title: 'Russell 2000' },
+            ] as Array<{
+              id: StockIndexFilter;
+              label: string;
+              title: string;
+            }>
+          ).map((idxOpt) => {
+            const isOn = activeIndexFilters.includes(idxOpt.id);
+            return (
+              <button
+                key={idxOpt.id}
+                type="button"
+                title={`${idxOpt.title} (${categoryIndexCounts[idxOpt.id]})`}
+                onClick={() => toggleIndexFilter(idxOpt.id)}
+                className={cn(
+                  'rounded px-1 py-1 text-[10px] font-bold leading-tight transition-colors border',
+                  isOn
+                    ? 'border-amber-500 bg-amber-500 text-black shadow-sm dark:shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300'
+                )}
+              >
+                <span className="truncate">{idxOpt.label}</span>{' '}
+                <span className="text-[9px] opacity-80">
+                  {categoryIndexCounts[idxOpt.id]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Ranked Active Setups List (always visible on lg+, collapsible accordion on mobile) */}
       <div
         className={cn(
@@ -790,9 +840,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        {/* Stocks Index Multi-Select Filter (SP500 / STOXX600 / Russell 2000) */}
+        {/* Stocks Index Multi-Select Filter (SP500 / STOXX600 / Russell 2000) — desktop sidebar (mobile shows always-visible bar above) */}
         {activeCategory === 'stocks' && (
-          <div className="mb-2 rounded-lg border border-slate-200 bg-slate-100/90 p-1.5 dark:border-zinc-800 dark:bg-[#0b0e14]">
+          <div className="hidden lg:block mb-2 rounded-lg border border-slate-200 bg-slate-100/90 p-1.5 dark:border-zinc-800 dark:bg-[#0b0e14]">
             <div className="mb-1 flex items-center justify-between gap-1">
               <span className="px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                 Index
