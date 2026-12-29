@@ -1695,7 +1695,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             {isActive && (
                               <span
-                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/25 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/20 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/15 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/15 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/10 · Confirm: ${row.scoreBreakdown?.confirmationPts ?? 0}/15`}
+                                title={`Score ${row.setupConfidenceScore}/100 — Timeframes: ${row.scoreBreakdown?.timeframePts ?? 0}/20 · S/R Count: ${row.scoreBreakdown?.srCountPts ?? 0}/15 · S/R Closeness: ${row.scoreBreakdown?.srClosenessPts ?? 0}/20 (nearest ${(row.scoreBreakdown?.nearestSrDistPct ?? 0).toFixed(2)}%) · Didi: ${row.scoreBreakdown?.earlinessPts ?? 0}/10 · BB Div: ${row.scoreBreakdown?.bbDivergencePts ?? 0}/15 · Confirm: ${row.scoreBreakdown?.confirmationPts ?? 0}/20`}
                                 className={cn(
                                   'inline-flex items-center rounded px-2 py-0.5 font-mono text-xs font-black',
                                   row.setupConfidenceScore >= 75

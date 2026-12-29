@@ -903,12 +903,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                           {
                             label: 'Timeframes',
                             val: payload.screener.scoreBreakdown.timeframePts,
-                            max: 25,
+                            max: 20,
                           },
                           {
                             label: 'HTF S/R Count',
                             val: payload.screener.scoreBreakdown.srCountPts,
-                            max: 20,
+                            max: 15,
                           },
                           {
                             label: `S/R Closeness (${(
@@ -918,12 +918,12 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                             val:
                               payload.screener.scoreBreakdown.srClosenessPts ??
                               0,
-                            max: 15,
+                            max: 20,
                           },
                           {
                             label: 'Didi Earliness',
                             val: payload.screener.scoreBreakdown.earlinessPts,
-                            max: 15,
+                            max: 10,
                           },
                           {
                             label: `BB Div (${
@@ -934,14 +934,14 @@ export const ChartsView: React.FC<ChartsViewProps> = ({
                               0
                             )}%)`,
                             val: payload.screener.scoreBreakdown.bbDivergencePts,
-                            max: 10,
+                            max: 15,
                           },
                           {
                             label: 'Confirmation',
                             val:
                               payload.screener.scoreBreakdown.confirmationPts ??
                               0,
-                            max: 15,
+                            max: 20,
                           },
                         ] as Array<{ label: string; val: number; max: number }>
                       ).map((item) => {
