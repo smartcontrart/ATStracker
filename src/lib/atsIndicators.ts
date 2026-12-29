@@ -1178,6 +1178,23 @@ function populateSetup1234Signals(
       }
     }
 
+    // Invalidation rule: if after Step 2 confirmation the opposite BB flips color back again
+    // (Bull: upper BB turns green/up again; Short: lower BB turns red/down again),
+    // the Phase 3 reversal failed -> invalidate the setup.
+    if (step2BarIdx >= 0) {
+      let oppositeBbReverted = false;
+      for (let k = step2BarIdx + 1; k < bars.length; k++) {
+        const bbKIdx = k - bbOffset;
+        if (bbKIdx < 0 || bbKIdx >= bbArr.length) continue;
+        const bbK = bbArr[bbKIdx];
+        if (isBullSetup ? bbK.upperGreen : !bbK.lowerGreen) {
+          oppositeBbReverted = true;
+          break;
+        }
+      }
+      if (oppositeBbReverted) continue;
+    }
+
     // Check if any bar AFTER confirmation breached the Didi extreme line (for visual invalidation cue)
     let didiBreached = false;
     if (step2BarIdx >= 0) {
