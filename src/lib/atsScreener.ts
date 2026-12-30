@@ -50,16 +50,6 @@ const HTF_SR_PROXIMITY_TOL_BY_TF: Record<Timeframe, number> = {
   '12M': 0.06,
 };
 
-/** Small AT.S "Autour" touch halo for dynamic curves (MM7, MM20, BB) that still hold their Green/Red slope color */
-const DYNAMIC_CURVE_OVERSHOOT_BY_TF: Record<Timeframe, number> = {
-  D: 0.005,
-  W: 0.01,
-  M: 0.02,
-  '3M': 0.03,
-  '6M': 0.03,
-  '12M': 0.03,
-};
-
 const TRIGGER_TF_SCORE: Record<Timeframe, number> = {
   D: 2,
   W: 4,
@@ -570,7 +560,6 @@ function findHigherTimeframeSR(params: {
   for (const htf of higherTfs) {
     const htfData = timeframes[htf];
     const proximityTol = HTF_SR_PROXIMITY_TOL_BY_TF[htf];
-    const curveOvershoot = DYNAMIC_CURVE_OVERSHOOT_BY_TF[htf];
 
     // 1. Unbroken Jack & Oggy baselines (strictly excluding pierced lines)
     const unbroken = flattenTimeframeBaselines(htfData.Jack, htfData.Oggy, true);
@@ -608,15 +597,27 @@ function findHigherTimeframeSR(params: {
       }
     }
 
-    // 2. MM7 (SMA 7) — Green/rising for Support, Red/falling for Resistance (with HTF "Autour" curve halo)
+    const htfLastBar =
+      htfData.bars.length > 0 ? htfData.bars[htfData.bars.length - 1] : null;
+    const isUnbrokenSupport = (level: number) =>
+      level > 0 &&
+      level <= livePrice &&
+      (!htfLastBar || htfLastBar.low >= level);
+    const isUnbrokenResistance = (level: number) =>
+      level > 0 &&
+      level >= livePrice &&
+      (!htfLastBar || htfLastBar.high <= level);
+
+    // 2. MM7 (SMA 7) — Strictly unbroken (even intrabar before close):
+    //    Green/rising for Support, Red/falling for Resistance
     if (htfData.latestSMA7 && htfData.latestSMA7.value > 0) {
       const m7 = htfData.latestSMA7.value;
       if (
         side === 'BUY' &&
         htfData.latestSMA7.isGreen &&
-        m7 <= livePrice * (1 + curveOvershoot)
+        isUnbrokenSupport(m7)
       ) {
-        const distLive = Math.abs(livePrice - m7) / livePrice;
+        const distLive = (livePrice - m7) / livePrice;
         const distExt = Math.abs(refExtremePrice - m7) / livePrice;
         if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
@@ -630,9 +631,9 @@ function findHigherTimeframeSR(params: {
       } else if (
         side === 'SELL' &&
         !htfData.latestSMA7.isGreen &&
-        m7 >= livePrice * (1 - curveOvershoot)
+        isUnbrokenResistance(m7)
       ) {
-        const distLive = Math.abs(m7 - livePrice) / livePrice;
+        const distLive = (m7 - livePrice) / livePrice;
         const distExt = Math.abs(m7 - refExtremePrice) / livePrice;
         if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
@@ -646,15 +647,16 @@ function findHigherTimeframeSR(params: {
       }
     }
 
-    // 3. MM20 (SMA 20) — Green/rising for Support, Red/falling for Resistance (with HTF "Autour" curve halo)
+    // 3. MM20 (SMA 20) — Strictly unbroken (even intrabar before close):
+    //    Green/rising for Support, Red/falling for Resistance
     if (htfData.latestSMA20 && htfData.latestSMA20.value > 0) {
       const m20 = htfData.latestSMA20.value;
       if (
         side === 'BUY' &&
         htfData.latestSMA20.isGreen &&
-        m20 <= livePrice * (1 + curveOvershoot)
+        isUnbrokenSupport(m20)
       ) {
-        const distLive = Math.abs(livePrice - m20) / livePrice;
+        const distLive = (livePrice - m20) / livePrice;
         const distExt = Math.abs(refExtremePrice - m20) / livePrice;
         if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
@@ -668,9 +670,9 @@ function findHigherTimeframeSR(params: {
       } else if (
         side === 'SELL' &&
         !htfData.latestSMA20.isGreen &&
-        m20 >= livePrice * (1 - curveOvershoot)
+        isUnbrokenResistance(m20)
       ) {
-        const distLive = Math.abs(m20 - livePrice) / livePrice;
+        const distLive = (m20 - livePrice) / livePrice;
         const distExt = Math.abs(m20 - refExtremePrice) / livePrice;
         if (distLive <= proximityTol || distExt <= proximityTol) {
           matchedLevels.push({
@@ -686,15 +688,12 @@ function findHigherTimeframeSR(params: {
 
     // 4. Wilder SAR AT.S — Strictly unbroken & unflipped on the current HTF bar:
     //    Bullish (below price, bar low >= sar) for Support; Bearish (above price, bar high <= sar) for Resistance
-    const htfLastBar =
-      htfData.bars.length > 0 ? htfData.bars[htfData.bars.length - 1] : null;
     if (htfData.latestSAR && htfData.latestSAR.value > 0) {
       const sar = htfData.latestSAR.value;
       if (
         side === 'BUY' &&
         htfData.latestSAR.isBullish &&
-        sar <= livePrice &&
-        (!htfLastBar || htfLastBar.low >= sar)
+        isUnbrokenSupport(sar)
       ) {
         const distLive = (livePrice - sar) / livePrice;
         const distExt = Math.abs(refExtremePrice - sar) / livePrice;
@@ -710,8 +709,7 @@ function findHigherTimeframeSR(params: {
       } else if (
         side === 'SELL' &&
         !htfData.latestSAR.isBullish &&
-        sar >= livePrice &&
-        (!htfLastBar || htfLastBar.high <= sar)
+        isUnbrokenResistance(sar)
       ) {
         const distLive = (sar - livePrice) / livePrice;
         const distExt = Math.abs(sar - refExtremePrice) / livePrice;
@@ -727,14 +725,13 @@ function findHigherTimeframeSR(params: {
       }
     }
 
-    // 5. Higher-Timeframe Bollinger Bands — STRICT band role + color polarity:
+    // 5. Higher-Timeframe Bollinger Bands — STRICT band role, color polarity & unbroken intrabar:
     //    BUY Support = ONLY Green (rising) LOWER BB; SELL Resistance = ONLY Red (falling) UPPER BB.
-    //    (A Green Upper BB is NOT a Buy support, and a Red Lower BB is NOT a Sell resistance.)
     if (htfData.latestBB) {
       const { upper, lower, upperGreen, lowerGreen } = htfData.latestBB;
       if (side === 'BUY') {
-        if (lower > 0 && lowerGreen && lower <= livePrice * (1 + curveOvershoot)) {
-          const distLive = Math.abs(livePrice - lower) / livePrice;
+        if (lowerGreen && isUnbrokenSupport(lower)) {
+          const distLive = (livePrice - lower) / livePrice;
           const distExt = Math.abs(refExtremePrice - lower) / livePrice;
           if (distLive <= proximityTol || distExt <= proximityTol) {
             matchedLevels.push({
@@ -747,8 +744,8 @@ function findHigherTimeframeSR(params: {
           }
         }
       } else {
-        if (upper > 0 && !upperGreen && upper >= livePrice * (1 - curveOvershoot)) {
-          const distLive = Math.abs(upper - livePrice) / livePrice;
+        if (!upperGreen && isUnbrokenResistance(upper)) {
+          const distLive = (upper - livePrice) / livePrice;
           const distExt = Math.abs(upper - refExtremePrice) / livePrice;
           if (distLive <= proximityTol || distExt <= proximityTol) {
             matchedLevels.push({

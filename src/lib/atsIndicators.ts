@@ -1023,25 +1023,28 @@ function populateSetup1234Signals(
 
       for (const htf of higherTfs) {
         const htfData = timeframes[htf];
+        const htfLastBar =
+          htfData.bars.length > 0 ? htfData.bars[htfData.bars.length - 1] : null;
         const tolApp =
           htf === 'W' ? 0.02 : htf === 'M' ? 0.025 : 0.03;
-        const tolBrk = (AUTOUR_OVERSHOOT_TOL_PCT[htf] || 1.2) / 100;
 
+        // Strictly unbroken support/resistance (even intrabar before close):
+        // Support must sit <= currentPrice and <= htfLastBar.low; Resistance >= currentPrice and >= htfLastBar.high.
         const isNearBull = (level: number) =>
           bullStillValid &&
           level > 0 &&
-          currentPrice >= level * (1 - tolBrk) &&
-          (testBar.low < level
-            ? level - testBar.low <= testBar.close * tolBrk
-            : testBar.low - level <= testBar.close * tolApp);
+          currentPrice >= level &&
+          (!htfLastBar || htfLastBar.low >= level) &&
+          testBar.low >= level &&
+          testBar.low - level <= testBar.close * tolApp;
 
         const isNearBear = (level: number) =>
           bearStillValid &&
           level > 0 &&
-          currentPrice <= level * (1 + tolBrk) &&
-          (testBar.high > level
-            ? testBar.high - level <= testBar.close * tolBrk
-            : level - testBar.high <= testBar.close * tolApp);
+          currentPrice <= level &&
+          (!htfLastBar || htfLastBar.high <= level) &&
+          testBar.high <= level &&
+          level - testBar.high <= testBar.close * tolApp;
 
         // 1. Unpierced HTF Oggy & Jack baselines
         for (const line of flattenTimeframeBaselines(
