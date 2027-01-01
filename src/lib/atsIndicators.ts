@@ -955,7 +955,7 @@ function populateSetup1234Signals(
           : tfData.latestBB;
 
       // Step 1 (Didi) requires:
-      // 1) Meaningful Bollinger Band exit: CLOSE outside BB OR deep wick (>= 0.35% outside & >= 15% of bar range)
+      // 1) Meaningful Bollinger Band exit: CLOSE outside BB OR wick outside (>= 0.15% outside & >= 10% of bar range)
       // 2) Active Phase 2 BB divergence (upper BB green/up AND lower BB red/down with expanding bandwidth)
       const validBB = Boolean(bbAtBar && bbAtBar.upper > bbAtBar.lower);
       const barRange = Math.max(0, testBar.high - testBar.low);
@@ -968,8 +968,8 @@ function populateSetup1234Signals(
             (testBar.close < bbAtBar.lower ||
               (testBar.low < bbAtBar.lower &&
                 bbAtBar.lower > 0 &&
-                bullOutAmt / bbAtBar.lower >= 0.0035 &&
-                bullOutAmt >= barRange * 0.15))
+                bullOutAmt / bbAtBar.lower >= 0.0015 &&
+                bullOutAmt >= barRange * 0.1))
         );
       const bearDeepExit =
         validBB &&
@@ -978,8 +978,8 @@ function populateSetup1234Signals(
             (testBar.close > bbAtBar.upper ||
               (testBar.high > bbAtBar.upper &&
                 bbAtBar.upper > 0 &&
-                bearOutAmt / bbAtBar.upper >= 0.0035 &&
-                bearOutAmt >= barRange * 0.15))
+                bearOutAmt / bbAtBar.upper >= 0.0015 &&
+                bearOutAmt >= barRange * 0.1))
         );
       const bbDivergingAtBar =
         isBbDivergingAt(bbIdx) || isBbDivergingAt(bbIdx - 1);
@@ -1026,7 +1026,15 @@ function populateSetup1234Signals(
         const htfLastBar =
           htfData.bars.length > 0 ? htfData.bars[htfData.bars.length - 1] : null;
         const tolApp =
-          htf === 'W' ? 0.02 : htf === 'M' ? 0.025 : 0.03;
+          htf === 'W'
+            ? 0.025
+            : htf === 'M'
+            ? 0.04
+            : htf === '3M'
+            ? 0.05
+            : htf === '6M'
+            ? 0.055
+            : 0.06;
 
         // Strictly unbroken support/resistance (even intrabar before close):
         // Support must sit <= currentPrice and <= htfLastBar.low; Resistance >= currentPrice and >= htfLastBar.high.
